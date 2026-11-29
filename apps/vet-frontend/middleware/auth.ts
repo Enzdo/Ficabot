@@ -63,6 +63,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(fallback === to.path ? '/settings' : fallback)
   }
 
+  // Les écrans en essai sont réservés aux cabinets qui les évaluent.
+  if (isBetaPath(to.path) && authStore.betaFeatures === false) {
+    return navigateTo('/dashboard')
+  }
+
   // État inconnu : sessions antérieures à ce cookie. On tranche une fois auprès
   // du serveur, côté client uniquement — pendant le rendu serveur, un échec
   // d'appel bloquerait la page entière pour un simple confort de parcours.

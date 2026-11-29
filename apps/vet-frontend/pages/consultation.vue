@@ -1676,9 +1676,10 @@ const applyDraft = (data: { transcript?: string | null; draft?: any }) => {
   const hasFlatDraft = flatSections.some((s) => s.value.trim().length > 0)
 
   transcript.value = text
-  // La prose part de la dictée : c'est le point de départ le plus utile pour
-  // qui veut reformuler. Vide, la carte n'ajoutera rien au compte rendu.
-  freeText.value = text
+  // Laisser le texte libre vide par défaut : la dictée est déjà structurée
+  // dans les rubriques ci-dessous ; le pré-remplir dupliquait la transcription
+  // brute à la fin de chaque compte rendu enregistré.
+  freeText.value = ''
   draft.title = (data.draft?.title || '').trim() || 'Consultation'
   draft.templateId = data.draft?.templateId || selectedTemplateId.value
   // Ni rubriques ni champs connus : la dictée est placée telle quelle dans une
@@ -1963,7 +1964,9 @@ const saveReport = async () => {
     return
   }
 
-  const filled = draft.sections.some((section) => section.value.trim().length > 0)
+  const filled =
+    draft.sections.some((section) => section.value.trim().length > 0) ||
+    freeText.value.trim().length > 0
   if (!filled) {
     saveError.value =
       'Le compte rendu est vide. Renseignez au moins une rubrique avant de l’enregistrer dans le dossier.'
@@ -2027,6 +2030,7 @@ const discardDraft = () => {
 
 const resetDraft = () => {
   transcript.value = ''
+  freeText.value = ''
   draft.title = ''
   draft.templateId = ''
   draft.sections = []

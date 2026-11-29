@@ -50,8 +50,9 @@ export default class VetInventoryController {
     const totalItems = items.length
     const lowStockCount = items.filter((i) => i.quantity <= i.minStock).length
     const totalValue = items.reduce((sum, i) => sum + i.quantity * Number(i.price), 0)
+    const todayStr = new Date().toISOString().slice(0, 10)
     const expiredCount = items.filter(
-      (i) => i.expiryDate && new Date(i.expiryDate) < new Date()
+      (i) => i.expiryDate && String(i.expiryDate).slice(0, 10) < todayStr
     ).length
 
     return response.ok({
@@ -76,17 +77,44 @@ export default class VetInventoryController {
       'notes',
     ])
 
+    const name = typeof data.name === 'string' ? data.name.trim() : ''
+    const quantity = Number(data.quantity ?? 0)
+    const minStock = Number(data.minStock ?? 0)
+    const price = Number(data.price ?? 0)
+    const vatRate =
+      data.vatRate === '' || data.vatRate === null || data.vatRate === undefined
+        ? null
+        : Number(data.vatRate)
+
+    if (!name) {
+      return response.badRequest({ success: false, message: "Le nom de l'article est requis" })
+    }
+    if (!Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(minStock) || minStock < 0) {
+      return response.badRequest({ success: false, message: 'Quantité ou seuil minimum invalide' })
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      return response.badRequest({ success: false, message: 'Prix invalide' })
+    }
+    if (vatRate !== null && (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100)) {
+      return response.badRequest({ success: false, message: 'Taux de TVA invalide' })
+    }
+
     const item = await VetInventoryItem.create({
       veterinarianId: vet.id,
       ...data,
+      name,
+      quantity,
+      minStock,
+      price,
+      vatRate,
       isActive: true,
     })
 
-    if (data.quantity > 0) {
+    if (quantity > 0) {
       await VetInventoryMovement.create({
         itemId: item.id,
         type: 'in',
-        quantity: data.quantity,
+        quantity,
         reason: 'Stock initial',
       })
     }
@@ -166,13 +194,23 @@ export default class VetInventoryController {
       return response.notFound({ success: false, message: 'Article non trouvé' })
     }
 
-    const { type, quantity, reason, notes, hospitalizationId } = request.only([
+    const { type, quantity: rawQty, reason, notes, hospitalizationId } = request.only([
       'type',
       'quantity',
       'reason',
       'notes',
       'hospitalizationId',
     ])
+
+    const validTypes = ['in', 'out', 'adjustment'] as const
+    if (!validTypes.includes(type)) {
+      return response.badRequest({ success: false, message: 'Type de mouvement invalide' })
+    }
+
+    const quantity = Number(rawQty)
+    if (!Number.isFinite(quantity) || (type === 'adjustment' ? quantity < 0 : quantity <= 0)) {
+      return response.badRequest({ success: false, message: 'Quantité invalide' })
+    }
 
     if (type === 'out' && item.quantity < quantity) {
       return response.badRequest({ success: false, message: 'Stock insuffisant' })

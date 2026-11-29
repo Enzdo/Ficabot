@@ -194,6 +194,18 @@ export const useVetAuthStore = defineStore('vetAuth', {
       subscriptionCookie().value = active ? '1' : '0'
     },
 
+    setActor(actor: VetActor | null) {
+      this.actor = actor
+      actorCookie().value = actor
+      if (import.meta.client) {
+        if (actor) {
+          localStorage.setItem('vet_actor', JSON.stringify(actor))
+        } else {
+          localStorage.removeItem('vet_actor')
+        }
+      }
+    },
+
     /**
      * Déconnexion volontaire : on prévient le serveur avant d'oublier le jeton,
      * faute de quoi il reste valable après la « déconnexion ».
@@ -289,10 +301,13 @@ export const useVetAuthStore = defineStore('vetAuth', {
       if (cookie.value) cookie.value = null
       if (onboarding.value) onboarding.value = null
       if (subscriptionCookie().value) subscriptionCookie().value = null
+      if (beta.value) beta.value = null
       if (actorCookie().value) actorCookie().value = null
       this.token = null
       this.vet = null
       this.onboardingCompleted = null
+      this.subscriptionActive = null
+      this.betaFeatures = null
       this.actor = null
     },
   },

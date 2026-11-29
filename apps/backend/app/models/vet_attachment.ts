@@ -34,6 +34,15 @@ export default class VetAttachment extends BaseModel {
   @column()
   declare description: string | null
 
+  @column()
+  declare analysisStatus: 'pending' | 'completed' | 'failed' | null
+
+  @column()
+  declare analysisResult: string | null
+
+  @column.dateTime()
+  declare analyzedAt: DateTime | null
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 

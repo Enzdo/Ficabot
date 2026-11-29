@@ -356,11 +356,17 @@ const euros = (v: number) =>
   new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(Number(v) || 0)
 
 const jour = (d: string) =>
-  d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+  d
+    ? new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : ''
 
 const moisLisible = (m: string | null) =>
   m
-    ? new Date(`${m}-01`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+    ? new Date(`${m}-01T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
     : ''
 
 const methodLabel = (id: string) =>

@@ -46,19 +46,26 @@ export default class VetRemindersController {
     const now = DateTime.now().toFormat('yyyy-MM-dd')
     const in7Days = DateTime.now().plus({ days: 7 }).toFormat('yyyy-MM-dd')
 
-    const reminders = await VetReminder.query()
-      .where('veterinarian_id', vet.id)
-      .where('status', 'pending')
-      .where('due_date', '>=', now)
-      .where('due_date', '<=', in7Days)
-      .orderBy('due_date', 'asc')
-      .limit(10)
-
-    const overdueCount = await VetReminder.query()
-      .where('veterinarian_id', vet.id)
-      .where('status', 'pending')
-      .where('due_date', '<', now)
-      .count('* as total')
+    const [reminders, upcomingTotal, overdueCount] = await Promise.all([
+      VetReminder.query()
+        .where('veterinarian_id', vet.id)
+        .where('status', 'pending')
+        .where('due_date', '>=', now)
+        .where('due_date', '<=', in7Days)
+        .orderBy('due_date', 'asc')
+        .limit(10),
+      VetReminder.query()
+        .where('veterinarian_id', vet.id)
+        .where('status', 'pending')
+        .where('due_date', '>=', now)
+        .where('due_date', '<=', in7Days)
+        .count('* as total'),
+      VetReminder.query()
+        .where('veterinarian_id', vet.id)
+        .where('status', 'pending')
+        .where('due_date', '<', now)
+        .count('* as total'),
+    ])
 
     return response.ok({
       success: true,
@@ -72,7 +79,7 @@ export default class VetRemindersController {
           dueDate: r.dueDate,
           status: r.status,
         })),
-        upcomingCount: reminders.length,
+        upcomingCount: Number((upcomingTotal[0] as any).$extras.total) || 0,
         overdueCount: Number((overdueCount[0] as any).$extras.total) || 0,
       },
     })
@@ -84,9 +91,20 @@ export default class VetRemindersController {
       'type', 'title', 'description', 'petId', 'userId', 'petName', 'clientName', 'dueDate',
     ])
 
+    const title = typeof data.title === 'string' ? data.title.trim() : ''
+    const dueDate = typeof data.dueDate === 'string' ? data.dueDate.trim() : ''
+    if (!title || !dueDate) {
+      return response.badRequest({
+        success: false,
+        message: 'Le titre et la date d’échéance sont requis',
+      })
+    }
+
     const reminder = await VetReminder.create({
       veterinarianId: vet.id,
       ...data,
+      title,
+      dueDate,
       status: 'pending',
     })
 
@@ -118,6 +136,9 @@ export default class VetRemindersController {
 
     const data = request.only(['title', 'description', 'dueDate', 'type', 'status'])
     reminder.merge(data)
+    if (data.status === 'completed' && !reminder.completedAt) {
+      reminder.completedAt = DateTime.now()
+    }
     await reminder.save()
 
     return response.ok({ success: true, message: 'Rappel mis à jour' })

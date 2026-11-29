@@ -10,6 +10,13 @@ import ConsultationService, { DICTATION_LANGUAGES } from '#services/consultation
 import Veterinarian from '#models/veterinarian'
 import { listTemplatesFor } from '#services/report_template_resolver'
 import DictationRunner from '#services/dictation_runner'
+import { findScopedPetByToken } from '#services/vet_patient_scope'
+
+/** Normalise un jeton reçu en multipart (où `null` arrive parfois en texte). */
+const normalizeToken = (raw: unknown): string | null => {
+  const s = typeof raw === 'string' ? raw.trim() : ''
+  return s && s !== 'null' && s !== 'undefined' ? s : null
+}
 
 /** Forme unique envoyée au navigateur, que la dictée soit consultée seule ou en liste. */
 const serializeDictation = (dictation: VetDictation) => ({
@@ -77,12 +84,13 @@ export default class VetConsultationsController {
       })
     }
 
-    const token = request.input('token')
+    const token = normalizeToken(request.input('token'))
     const templateId = request.input('template')
     const instruction = request.input('instruction')
     const language = request.input('language', 'fr')
 
-    const pet = token ? await Pet.query().where('vetToken', token).first() : null
+    const vet = auth.user as Veterinarian | null
+    const pet = token && vet ? await findScopedPetByToken(vet.id, token) : null
 
     try {
       const buffer = await readFile(audio.tmpPath!)
@@ -159,7 +167,7 @@ export default class VetConsultationsController {
       language: request.input('language', 'fr'),
       templateId: request.input('template') || null,
       instruction: request.input('instruction') || null,
-      petToken: request.input('token') || null,
+      petToken: normalizeToken(request.input('token')),
     })
 
     DictationRunner.launch(dictation.id, audioPath, `consultation.${extname}`)
@@ -222,7 +230,9 @@ export default class VetConsultationsController {
       'sections',
     ])
 
-    const pet = await Pet.query().where('vetToken', token).first()
+    const vet = auth.user as Veterinarian
+    const normalizedToken = normalizeToken(token)
+    const pet = normalizedToken ? await findScopedPetByToken(vet.id, normalizedToken) : null
 
     if (!pet) {
       return response.notFound({

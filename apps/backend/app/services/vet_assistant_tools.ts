@@ -4,6 +4,11 @@ import VetInventoryItem from '#models/vet_inventory_item'
 import VetInvoice from '#models/vet_invoice'
 import VetPayment from '#models/vet_payment'
 import VetReminder from '#models/vet_reminder'
+import VetHospitalization from '#models/vet_hospitalization'
+import VetPrescription from '#models/vet_prescription'
+import VetWeightRecord from '#models/vet_weight_record'
+import VetAttachment from '#models/vet_attachment'
+import PreDiagnosis from '#models/pre_diagnosis'
 import Veterinarian from '#models/veterinarian'
 import VetAssistantConversation from '#models/vet_assistant_conversation'
 import VetExternalClient from '#models/vet_external_client'
@@ -331,12 +336,37 @@ export const OUTILS: OutilAssistant[] = [
         .where('veterinarian_id', vet.id)
         .whereBetween('date', [du, au])
 
+      // Ventilation de TVA par taux
+      const parTaux = new Map<number, { baseHT: number; tva: number }>()
+      for (const f of pieces) {
+        const signe = f.type === 'credit_note' ? -1 : 1
+        if (f.items && f.items.length > 0) {
+          for (const item of f.items) {
+            const taux = Number(item.vatRate ?? f.taxRate ?? 0)
+            const base = signe * Number(item.quantity ?? 1) * Number(item.unitPrice ?? 0)
+            const courant = parTaux.get(taux) ?? { baseHT: 0, tva: 0 }
+            courant.baseHT = round2(courant.baseHT + base)
+            courant.tva = round2(courant.tva + (base * taux) / 100)
+            parTaux.set(taux, courant)
+          }
+        } else {
+          const taux = Number(f.taxRate ?? 0)
+          const courant = parTaux.get(taux) ?? { baseHT: 0, tva: 0 }
+          courant.baseHT = round2(courant.baseHT + signe * Number(f.subtotal ?? 0))
+          courant.tva = round2(courant.tva + signe * Number(f.tax ?? 0))
+          parTaux.set(taux, courant)
+        }
+      }
+
       return {
         periode: { du, au },
         piecesEmises: pieces.length,
         totalHT: ht,
         totalTVA: tva,
         totalTTC: round2(ht + tva),
+        ventilationTVA: [...parTaux.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([taux, v]) => ({ taux, baseHT: v.baseHT, tva: v.tva })),
         encaissementsSurLaPeriode: round2(
           encaisse.reduce((s, p) => s + Number(p.amount), 0)
         ),
@@ -912,10 +942,14 @@ export const OUTILS: OutilAssistant[] = [
         }
       })
 
-      const client = (pet as any).externalClient
-      const nomClient = client
-        ? `${client.firstName ?? ''} ${client.lastName ?? ''}`.trim() || client.email
-        : null
+      await pet.load('user')
+      const extClient = (pet as any).externalClient
+      const appUser = (pet as any).user
+      const nomClient = extClient
+        ? `${extClient.firstName ?? ''} ${extClient.lastName ?? ''}`.trim() || extClient.email
+        : appUser
+          ? `${appUser.firstName ?? ''} ${appUser.lastName ?? ''}`.trim() || appUser.email
+          : null
 
       return {
         propose: true,
@@ -923,6 +957,7 @@ export const OUTILS: OutilAssistant[] = [
         cible: {
           type: 'patient',
           petId: pet.id,
+          userId: appUser?.id ?? null,
           libelle: pet.name,
           poids,
           client: nomClient,
@@ -933,6 +968,245 @@ export const OUTILS: OutilAssistant[] = [
           medicaments,
         },
         note: 'Ordonnance préparée. Elle n’existe pas tant que le praticien ne l’a pas validée.',
+      }
+    },
+  },
+
+  {
+    nom: 'hospitalisations',
+    description:
+      'Liste les animaux actuellement hospitalisés (ou récemment sortis) avec motif, cage, protocole et dernières constantes.',
+    capability: 'hospitalization',
+    parametres: {
+      statut: {
+        type: 'string',
+        enum: ['active', 'discharged', 'all'],
+        description: 'active (par défaut) pour les séjours en cours, discharged pour les sorties, all pour tout.',
+      },
+    },
+    async executer({ vet }, args) {
+      const statut = String(args.statut ?? 'active')
+      const query = VetHospitalization.query()
+        .where('veterinarian_id', vet.id)
+        .preload('logs', (q) => q.orderBy('created_at', 'desc').limit(3))
+        .orderBy('admission_date', 'desc')
+
+      if (statut === 'active' || statut === 'discharged') {
+        query.where('status', statut)
+      }
+
+      const sejours = await query.limit(MAX_LIGNES + 1)
+      const tronque = sejours.length > MAX_LIGNES
+
+      return {
+        total: sejours.slice(0, MAX_LIGNES).length,
+        tronque,
+        hospitalisations: sejours.slice(0, MAX_LIGNES).map((h) => ({
+          id: h.id,
+          patient: h.petName,
+          espece: h.petSpecies,
+          client: h.clientName,
+          statut: h.status,
+          cage: h.cageNumber,
+          entree: h.admissionDate,
+          sortiePrevue: h.expectedDischarge,
+          motif: h.reason,
+          diagnostic: h.diagnosis,
+          protocole: h.treatmentPlan,
+          dernieresConstantes: (h.logs ?? []).map((l) => ({
+            type: l.type,
+            contenu: l.content,
+            temperature: l.temperature,
+            poids: l.weight,
+            date: l.createdAt?.toISODate() ?? null,
+          })),
+        })),
+      }
+    },
+  },
+
+  {
+    nom: 'historique_medical',
+    description:
+      "Consulte l'historique médical d'un patient : dernières consultations, courbe de poids et ordonnances récentes.",
+    capability: 'records',
+    parametres: {
+      patient: { type: 'string', description: "Nom de l'animal (facultatif si un dossier est déjà rattaché)." },
+    },
+    async executer({ vet, conversation }, args) {
+      const terme = String(args.patient ?? '').trim()
+      let pet: Pet | null = null
+
+      if (terme) {
+        const res = await resoudrePatient(vet, terme)
+        if ('erreur' in res) return res.erreur
+        pet = res.pet
+      } else if (conversation?.petId) {
+        pet = await scopedPets(vet.id).where('id', conversation.petId).first()
+      }
+
+      if (!pet) {
+        return { erreur: 'Précisez le nom du patient dont vous voulez consulter l’historique.' }
+      }
+
+      await pet.load('medicalRecords', (q) => q.orderBy('date', 'desc').limit(15))
+      const [poids, ordonnances, documents] = await Promise.all([
+        VetWeightRecord.query()
+          .where('veterinarian_id', vet.id)
+          .where('pet_id', pet.id)
+          .orderBy('date', 'desc')
+          .limit(10),
+        VetPrescription.query()
+          .where('veterinarian_id', vet.id)
+          .where('pet_id', pet.id)
+          .preload('items')
+          .orderBy('date', 'desc')
+          .limit(8),
+        VetAttachment.query()
+          .where('veterinarian_id', vet.id)
+          .where('pet_id', pet.id)
+          .where('analysis_status', 'completed')
+          .orderBy('created_at', 'desc')
+          .limit(6),
+      ])
+
+      return {
+        patient: { nom: pet.name, espece: pet.species, race: pet.breed, poidsActuel: pet.weight },
+        consultations: (pet.medicalRecords ?? []).map((r) => ({
+          date: r.date?.toISODate() ?? null,
+          type: r.type,
+          titre: r.title,
+          resume: (r.description ?? '').slice(0, 350),
+        })),
+        pesages: poids.map((w) => ({ date: w.date, poidsKg: Number(w.weight), notes: w.notes })),
+        ordonnances: ordonnances.map((o) => ({
+          date: o.date,
+          statut: o.status,
+          diagnostic: o.diagnosis,
+          medicaments: (o.items ?? []).map((i) => `${i.medicationName} (${i.dosage}, ${i.frequency}, ${i.duration})`),
+        })),
+        documentsAnalyses: documents.map((d) => {
+          let parsed: any = null
+          try {
+            parsed = d.analysisResult ? JSON.parse(d.analysisResult) : null
+          } catch {
+            parsed = null
+          }
+          return {
+            fichier: d.fileName,
+            categorie: d.category,
+            dateExamen: parsed?.examDate ?? d.createdAt?.toISODate() ?? null,
+            titre: parsed?.title ?? d.fileName,
+            synthese: parsed?.summary ?? null,
+            pointsAttention: parsed?.attentionPoints ?? [],
+            parametres: (parsed?.parameters ?? []).slice(0, 30),
+          }
+        }),
+      }
+    },
+  },
+
+  {
+    nom: 'pre_diagnostics',
+    description:
+      'Liste les pré-diagnostics envoyés par les propriétaires (non lus ou urgents) pour le triage.',
+    capability: 'prediagnoses',
+    parametres: {
+      nonLusSeulement: { type: 'boolean', description: 'true (par défaut) pour ne voir que les cas non encore consultés.' },
+    },
+    async executer({ vet }, args) {
+      const nonLus = args.nonLusSeulement !== false
+      const query = PreDiagnosis.query()
+        .where('veterinarian_id', vet.id)
+        .preload('pet')
+        .preload('synthesisResult')
+        .orderBy('created_at', 'desc')
+        .limit(20)
+
+      if (nonLus) {
+        query.whereNull('veterinarian_viewed_at')
+      }
+
+      const liste = await query
+      return {
+        total: liste.length,
+        preDiagnostics: liste.map((pd) => ({
+          id: pd.id,
+          patient: pd.pet?.name ?? null,
+          espece: pd.pet?.species ?? null,
+          urgence: pd.urgencyLevel,
+          vu: Boolean(pd.veterinarianViewedAt),
+          repondu: Boolean(pd.veterinarianResponseAt),
+          date: pd.createdAt?.toISODate() ?? null,
+          symptomes: (pd.userDescription ?? '').slice(0, 250),
+          synthese: pd.synthesisResult?.overallAssessment ?? null,
+        })),
+      }
+    },
+  },
+
+  {
+    nom: 'proposer_rappel',
+    description:
+      'Prépare un rappel de soin (vaccin, vermifuge, antiparasitaire, contrôle) à valider par le praticien avant création.',
+    capability: 'reminders',
+    parametres: {
+      patient: { type: 'string', description: "Nom de l'animal (facultatif si un dossier est rattaché)." },
+      titre: { type: 'string', description: 'Intitulé du rappel (ex. « Rappel vaccin CHPPiL »).' },
+      type: {
+        type: 'string',
+        enum: ['vaccine', 'deworming', 'antiparasitic', 'checkup', 'other'],
+        description: 'Catégorie du rappel.',
+      },
+      echeance: { type: 'string', description: 'Date d’échéance au format AAAA-MM-JJ.' },
+      notes: { type: 'string', description: 'Précisions éventuelles.' },
+    },
+    async executer({ vet, conversation }, args) {
+      const terme = String(args.patient ?? '').trim()
+      let pet: Pet | null = null
+
+      if (terme) {
+        const res = await resoudrePatient(vet, terme)
+        if ('erreur' in res) return res.erreur
+        pet = res.pet
+      } else if (conversation?.petId) {
+        pet = await scopedPets(vet.id).where('id', conversation.petId).first()
+      }
+
+      if (!pet) {
+        return { erreur: 'Précisez pour quel patient préparer ce rappel.' }
+      }
+
+      await pet.load('user')
+      const extClient = (pet as any).externalClient
+      const appUser = (pet as any).user
+      const clientName = extClient
+        ? `${extClient.firstName ?? ''} ${extClient.lastName ?? ''}`.trim() || extClient.email
+        : appUser
+          ? `${appUser.firstName ?? ''} ${appUser.lastName ?? ''}`.trim() || appUser.email
+          : ''
+
+      const echeance = borne(args.echeance, DateTime.now().plus({ months: 1 }))
+
+      return {
+        propose: true,
+        type: 'rappel',
+        cible: {
+          type: 'patient',
+          petId: pet.id,
+          userId: appUser?.id ?? null,
+          petName: pet.name,
+          clientName,
+        },
+        rappel: {
+          title: String(args.titre ?? '').trim() || `Rappel de soin — ${pet.name}`,
+          type: ['vaccine', 'deworming', 'antiparasitic', 'checkup', 'other'].includes(String(args.type))
+            ? String(args.type)
+            : 'checkup',
+          dueDate: echeance,
+          notes: String(args.notes ?? '').trim(),
+        },
+        note: 'Rappel préparé. Il ne sera enregistré qu’après validation du praticien.',
       }
     },
   },

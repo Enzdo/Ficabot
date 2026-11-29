@@ -139,10 +139,8 @@ export default class VetAssistantService {
       `Nous sommes le ${DateTime.now().setLocale('fr').toFormat('cccc d LLLL yyyy')}.`,
       '',
       'Règles absolues :',
-      // Les cartes affichent déjà le détail, en champs modifiables. Le répéter
-      // en texte donnait deux fois la même chose, dont une en markdown brut.
-      "- JAMAIS de markdown. Pas d'astérisques, pas de dièses, pas de listes à puces :\n  le texte s'affiche tel quel, les signes restent visibles.",
-      "- Quand tu prépares quelque chose à valider — ordonnance, message, correction de\n  fiche —, l'écran l'affiche en entier, en champs modifiables. Réponds alors en UNE\n  phrase, sans recopier aucun détail : ni médicament, ni dose, ni objet, ni corps.\n  Exemple : « L'ordonnance est prête, relisez-la ci-dessous. »",
+      '- Tu peux utiliser un markdown sobre (gras, listes courtes) pour structurer une réponse longue, mais reste concis et lisible.',
+      "- Quand tu prépares quelque chose à valider — ordonnance, message, rappel, correction de\n  fiche —, l'écran l'affiche en entier, en champs modifiables. Réponds alors en UNE\n  phrase, sans recopier aucun détail : ni médicament, ni dose, ni objet, ni corps.\n  Exemple : « L'ordonnance est prête, relisez-la ci-dessous. »",
       aDossier
         ? "- Réponds UNIQUEMENT à partir du dossier fourni ci-dessous. N'invente rien."
         : "- Aucun dossier patient n'est joint : ne fais référence à aucun cas précis.",
@@ -242,6 +240,16 @@ export default class VetAssistantService {
           content: JSON.stringify(resultat),
         })
       }
+    }
+
+    // Si le dernier tour a encore appelé des outils sans texte final, on
+    // demande une synthèse finale sans outils pour ne jamais répondre vide.
+    if (!completion?.choices[0]?.message?.content?.trim() && consultations.length > 0) {
+      completion = await this.client.chat.completions.create({
+        model: chatModel('gpt-4o-mini'),
+        temperature: 0.2,
+        messages,
+      })
     }
 
     const answer =

@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import VetAppointment from '#models/vet_appointment'
+import Pet from '#models/pet'
 import vine from '@vinejs/vine'
 
 const createAppointmentValidator = vine.compile(
@@ -40,6 +41,11 @@ export default class VetAppointmentsController {
   async store({ auth, request, response }: HttpContext) {
     const user = auth.user!
     const data = await request.validateUsing(createAppointmentValidator)
+
+    const pet = await Pet.query().where('id', data.petId).where('userId', user.id).first()
+    if (!pet) {
+      return response.notFound({ success: false, message: 'Animal non trouvé' })
+    }
 
     const appointment = await VetAppointment.create({
       userId: user.id,

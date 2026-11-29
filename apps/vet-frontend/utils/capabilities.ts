@@ -85,8 +85,16 @@ const ROUTE_CAPABILITIES: [string, Capability][] = [
   ['/chat', 'messages'],
   ['/inventory', 'stock'],
   ['/invoices', 'billing'],
+  ['/comptabilite', 'billing'],
   ['/analytics', 'analytics'],
 ]
+
+/** Écrans encore en essai : réservés aux cabinets dont `betaFeatures` est actif. */
+const BETA_PATHS = ['/chat', '/inventory', '/invoices', '/comptabilite', '/analytics']
+
+export function isBetaPath(path: string): boolean {
+  return BETA_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
+}
 
 /**
  * Écrans ouverts à tous : les réglages, parce qu'ils contiennent l'onglet « mon

@@ -14,7 +14,7 @@ import type { Capability } from '#services/vet_permissions'
 import VetAssistantConversation from '#models/vet_assistant_conversation'
 import VetAssistantMessage from '#models/vet_assistant_message'
 import VetAssistantService from '#services/vet_assistant_service'
-import { findScopedPetByToken } from '#services/vet_patient_scope'
+import { findScopedPetByToken, scopedPets } from '#services/vet_patient_scope'
 
 /**
  * Discussions avec l'assistant.
@@ -74,12 +74,18 @@ export default class VetAssistantConversationsController {
   }
 
   /** POST /vet/assistant/conversations — body : { petToken? } */
-  async store({ request, response, auth }: HttpContext) {
+  async store({ request, response, auth, vetActor }: HttpContext) {
     const vet = auth.user as any
     const petToken = request.input('petToken')
 
     let pet: Pet | null = null
     if (petToken) {
+      if (vetActor && !can(vetActor, 'patients')) {
+        return response.forbidden({
+          success: false,
+          message: "Vous n'avez pas accès aux dossiers patients.",
+        })
+      }
       pet = await findScopedPetByToken(vet.id, petToken)
       if (!pet) {
         return response.notFound({
@@ -137,7 +143,7 @@ export default class VetAssistantConversationsController {
   }
 
   /** PATCH /vet/assistant/conversations/:id — body : { title } */
-  async update({ params, request, response, auth }: HttpContext) {
+  async update({ params, request, response, auth, vetActor }: HttpContext) {
     const conversation = await this.find(params.id, auth)
     if (!conversation) {
       return response.notFound({ success: false, message: 'Discussion introuvable' })
@@ -160,6 +166,12 @@ export default class VetAssistantConversationsController {
       if (petToken === null || petToken === '') {
         conversation.petId = null
       } else {
+        if (vetActor && !can(vetActor, 'patients')) {
+          return response.forbidden({
+            success: false,
+            message: "Vous n'avez pas accès aux dossiers patients.",
+          })
+        }
         const pet = await findScopedPetByToken(vet.id, petToken)
         if (!pet) {
           return response.notFound({
@@ -233,8 +245,9 @@ export default class VetAssistantConversationsController {
 
     let pet: Pet | null = null
     let records: any[] = []
-    if (conversation.petId) {
-      pet = await Pet.query()
+    const vet = auth.user as Veterinarian
+    if (conversation.petId && (!vetActor || can(vetActor, 'patients'))) {
+      pet = await scopedPets(vet.id)
         .where('id', conversation.petId)
         .preload('healthBook')
         .preload('medicalRecords', (q) => q.orderBy('date', 'desc').limit(30))
@@ -286,10 +299,19 @@ export default class VetAssistantConversationsController {
       conversation.lastMessageAt = DateTime.now()
       await conversation.save()
 
+      // Si l'assistant vient de rattacher un dossier via `rattacher_dossier`,
+      // on renvoie aussi le nom et le jeton pour synchroniser l'en-tête à chaud.
+      let attachedPet = pet
+      if (conversation.petId && (!attachedPet || attachedPet.id !== conversation.petId)) {
+        attachedPet = await scopedPets(vet.id).where('id', conversation.petId).first()
+      }
+
       return response.ok({
         success: true,
         data: {
           title: conversation.title,
+          petName: attachedPet?.name ?? null,
+          petToken: attachedPet?.vetToken ?? null,
           question: { id: userMessage.id, content: question },
           answer: {
             id: reply.id,
@@ -374,6 +396,13 @@ export default class VetAssistantConversationsController {
     const clientId = Number(request.input('clientId'))
     const sujet = String(request.input('sujet') ?? '').trim()
     const corps = String(request.input('corps') ?? '').trim()
+
+    if (!Number.isInteger(clientId) || clientId <= 0) {
+      return response.badRequest({
+        success: false,
+        message: 'Destinataire invalide.',
+      })
+    }
 
     if (!sujet || !corps) {
       return response.badRequest({

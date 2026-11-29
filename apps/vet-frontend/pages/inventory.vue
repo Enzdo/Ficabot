@@ -328,8 +328,14 @@
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="label">Quantite *</label>
-                <input v-model.number="movementForm.quantity" type="number" class="input" min="1" required />
+                <label class="label">Quantité *</label>
+                <input
+                  v-model.number="movementForm.quantity"
+                  type="number"
+                  class="input"
+                  :min="movementForm.type === 'adjustment' ? 0 : 1"
+                  required
+                />
               </div>
               <div>
                 <label class="label">Raison</label>
@@ -359,9 +365,13 @@
 
             <div>
               <label class="label">Notes</label>
-              <input v-model="movementForm.notes" type="text" class="input" placeholder="Details supplementaires..." />
+              <input v-model="movementForm.notes" type="text" class="input" placeholder="Détails supplémentaires..." />
             </div>
-            <button @click="addMovement" :disabled="!movementForm.quantity || savingMovement" class="btn-primary w-full disabled:opacity-50">
+            <button
+              @click="addMovement"
+              :disabled="(movementForm.type === 'adjustment' ? (movementForm.quantity === null || movementForm.quantity < 0) : !movementForm.quantity) || savingMovement"
+              class="btn-primary w-full disabled:opacity-50"
+            >
               {{ savingMovement ? 'Enregistrement...' : 'Enregistrer le mouvement' }}
             </button>
             <p v-if="movementError" class="text-sm text-danger-600" role="alert">{{ movementError }}</p>
@@ -410,6 +420,7 @@
 definePageMeta({ middleware: 'auth' })
 
 const api = useVetApi()
+const authStore = useVetAuthStore()
 const loading = ref(true)
 const saving = ref(false)
 const savingMovement = ref(false)
@@ -418,7 +429,11 @@ const activeStays = ref<any[]>([])
 
 /** Séjours en cours, pour rattacher une sortie de stock au bon animal. */
 const loadActiveStays = async () => {
-  const response = await api.get<any>('/vet/hospitalizations?status=active')
+  if (!authStore.can('hospitalization')) {
+    activeStays.value = []
+    return
+  }
+  const response = await api.get<any>('/vet/hospitalizations?status=active', { silent: true })
   activeStays.value = response.success ? response.data || [] : []
 }
 const searchQuery = ref('')
@@ -441,12 +456,12 @@ const categoryFilters = [
   { id: 'all', label: 'Tous' },
   { id: 'medication', label: 'Médicaments' },
   { id: 'consumable', label: 'Consommables' },
-  { id: 'equipment', label: 'Equipements' },
+  { id: 'equipment', label: 'Équipements' },
   { id: 'other', label: 'Autres' },
 ]
 
 const movementTypes = [
-  { id: 'in', label: 'Entree', activeClass: 'bg-success-600 text-white' },
+  { id: 'in', label: 'Entrée', activeClass: 'bg-success-600 text-white' },
   { id: 'out', label: 'Sortie', activeClass: 'bg-danger-600 text-white' },
   { id: 'adjustment', label: 'Ajustement', activeClass: 'bg-warning-600 text-white' },
 ]
@@ -470,11 +485,12 @@ const movementForm = ref({
   quantity: 1,
   reason: '',
   notes: '',
+  hospitalizationId: null as number | null,
 })
 
 const getReasons = (type: string) => {
   if (type === 'in') return ['Commande fournisseur', 'Retour', 'Don', 'Autre']
-  if (type === 'out') return ['Utilisation patient', 'Expire', 'Casse', 'Perte', 'Autre']
+  if (type === 'out') return ['Utilisation patient', 'Expiré', 'Casse', 'Perte', 'Autre']
   return ['Inventaire physique', 'Correction erreur', 'Autre']
 }
 

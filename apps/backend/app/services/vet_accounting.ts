@@ -193,12 +193,26 @@ export function ecrituresVente(
    * face d'une TVA globale ne se vérifie pas dès que la facture en mêle
    * plusieurs. C'est aussi ce que la ventilation de TVA attend à la clôture.
    */
-  for (const part of ventilation) {
+  const parts =
+    ventilation.length > 0
+      ? ventilation
+      : ttc !== 0
+        ? [
+            {
+              rate: Number(invoice.taxRate ?? 0),
+              base: round2(Number(invoice.subtotal ?? ttc)),
+              tva: round2(Number(invoice.tax ?? 0)),
+              ttc,
+            },
+          ]
+        : []
+
+  for (const part of parts) {
     if (part.base !== 0) {
       lignes.push({
         ...base,
         compteNum: vet.accountSales,
-        compteLib: `Prestations de services${ventilation.length > 1 ? ` — TVA ${part.rate} %` : ''}`,
+        compteLib: `Prestations de services${parts.length > 1 ? ` — TVA ${part.rate} %` : ''}`,
         debit: avoir ? part.base : 0,
         credit: avoir ? 0 : part.base,
       })

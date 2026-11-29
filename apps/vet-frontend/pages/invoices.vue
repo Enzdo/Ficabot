@@ -117,8 +117,8 @@
               </span>
             </td>
             <td class="py-3 px-4 text-center">
-              <span :class="getStatusClass(invoice.status)">
-                {{ getStatusLabel(invoice.status) }}
+              <span :class="getStatusClass(invoice.isOverdue ? 'overdue' : invoice.status)">
+                {{ getStatusLabel(invoice.isOverdue ? 'overdue' : invoice.status) }}
               </span>
             </td>
             <td class="py-3 px-4">
@@ -454,7 +454,7 @@
              deux fois, un chèque et des espèces le même jour, un encaissement
              daté d'hier — rien de cela ne tient dans un statut. Et c'est de ce
              registre que le journal de banque est tiré. -->
-        <div v-if="selectedInvoice.type !== 'credit_note' && !selectedInvoice.cancelledBy" class="mb-6 rounded-xl border border-surface-200 p-5">
+        <div v-if="selectedInvoice.type !== 'credit_note' && selectedInvoice.status !== 'draft' && !selectedInvoice.cancelledBy" class="mb-6 rounded-xl border border-surface-200 p-5">
           <div class="flex items-center justify-between mb-4">
             <h3 class="font-semibold text-surface-900">Règlements</h3>
             <div class="text-right text-sm">
@@ -520,6 +520,25 @@
         </div>
 
         <div class="flex gap-3 flex-wrap">
+          <button
+            v-if="selectedInvoice.status === 'draft'"
+            type="button"
+            class="flex-1 btn-primary"
+            :disabled="draftActionLoading"
+            @click="issueDraft(selectedInvoice)"
+          >
+            {{ draftActionLoading ? 'Émission…' : 'Émettre la facture' }}
+          </button>
+          <button
+            v-if="selectedInvoice.status === 'draft'"
+            type="button"
+            class="btn-secondary text-danger-600"
+            :disabled="draftActionLoading"
+            @click="deleteDraft(selectedInvoice)"
+          >
+            Supprimer le brouillon
+          </button>
+
           <button @click="downloadInvoice(selectedInvoice)" class="flex-1 btn-secondary">
             Télécharger PDF
           </button>
@@ -528,7 +547,7 @@
                avoir, qui porte sa propre numérotation et laisse la facture en
                place. -->
           <button
-            v-if="selectedInvoice.type !== 'credit_note' && ['pending', 'paid', 'overdue'].includes(selectedInvoice.status)"
+            v-if="selectedInvoice.type !== 'credit_note' && !selectedInvoice.cancelledBy && ['pending', 'paid', 'overdue'].includes(selectedInvoice.status)"
             class="flex-1 btn-secondary"
             @click="openCreditNote(selectedInvoice)"
           >
@@ -1135,19 +1154,50 @@ const viewInvoice = async (invoice: any) => {
   if (invoice.type !== 'credit_note' && !invoice.cancelledBy) await loadPayments(invoice.id)
 }
 
+const draftActionLoading = ref(false)
+
+const issueDraft = async (invoice: any) => {
+  draftActionLoading.value = true
+  const { success } = await api.patch(`/vet/invoices/${invoice.id}/status`, { status: 'pending' })
+  draftActionLoading.value = false
+  if (!success) return
+  selectedInvoice.value = null
+  await Promise.all([fetchInvoices(), fetchStats()])
+}
+
+const deleteDraft = async (invoice: any) => {
+  draftActionLoading.value = true
+  const { success } = await api.del(`/vet/invoices/${invoice.id}`)
+  draftActionLoading.value = false
+  if (!success) return
+  selectedInvoice.value = null
+  await Promise.all([fetchInvoices(), fetchStats()])
+}
+
+const escapeHtml = (value: unknown) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
 const downloadInvoice = (invoice: any) => {
   const itemsHtml = invoice.items.map((item: any) => `
     <tr>
-      <td style="padding:8px;border-bottom:1px solid #eee">${item.description}</td>
-      <td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${item.quantity}</td>
-      <td style="padding:8px;border-bottom:1px solid #eee;text-align:right">${formatCurrency(item.unitPrice)}</td>
-      <td style="padding:8px;border-bottom:1px solid #eee;text-align:right;font-weight:600">${formatCurrency(item.quantity * item.unitPrice)}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee">${escapeHtml(item.description)}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${escapeHtml(item.quantity)}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:right">${escapeHtml(formatCurrency(item.unitPrice))}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee;text-align:right;font-weight:600">${escapeHtml(formatCurrency(item.quantity * item.unitPrice))}</td>
     </tr>
   `).join('')
 
   const printWindow = window.open('', '_blank')
-  if (!printWindow) return
-  printWindow.document.write(`<html><head><title>${invoice.type === 'credit_note' ? 'Avoir' : 'Facture'} ${invoice.number}</title>
+  if (!printWindow) {
+    useToasts().push('Autorisez les fenêtres pop-up pour imprimer la facture.')
+    return
+  }
+  printWindow.document.write(`<html><head><title>${invoice.type === 'credit_note' ? 'Avoir' : 'Facture'} ${escapeHtml(invoice.number)}</title>
 <style>
   body{font-family:system-ui,sans-serif;padding:40px;color:#333;max-width:800px;margin:0 auto}
   table{width:100%;border-collapse:collapse}
@@ -1167,22 +1217,22 @@ const downloadInvoice = (invoice: any) => {
 </style></head><body>
   <div class="header">
     <div>
-      <h2 style="margin:0">${clinicInfo.value.name || 'Clinique Vétérinaire'}</h2>
-      <p style="color:#666;font-size:14px;margin:4px 0">${[clinicInfo.value.address, [clinicInfo.value.postalCode, clinicInfo.value.city].filter(Boolean).join(' ')].filter(Boolean).join(' — ')}</p>
-      <p style="color:#666;font-size:14px;margin:4px 0">${clinicInfo.value.phone || ''}</p>
-      ${clinicInfo.value.siret ? `<p style="color:#666;font-size:13px;margin:4px 0">SIRET : ${clinicInfo.value.siret}</p>` : ''}
-      ${clinicInfo.value.vatNumber ? `<p style="color:#666;font-size:13px;margin:4px 0">TVA intracommunautaire : ${clinicInfo.value.vatNumber}</p>` : ''}
+      <h2 style="margin:0">${escapeHtml(clinicInfo.value.name || 'Clinique Vétérinaire')}</h2>
+      <p style="color:#666;font-size:14px;margin:4px 0">${escapeHtml([clinicInfo.value.address, [clinicInfo.value.postalCode, clinicInfo.value.city].filter(Boolean).join(' ')].filter(Boolean).join(' — '))}</p>
+      <p style="color:#666;font-size:14px;margin:4px 0">${escapeHtml(clinicInfo.value.phone || '')}</p>
+      ${clinicInfo.value.siret ? `<p style="color:#666;font-size:13px;margin:4px 0">SIRET : ${escapeHtml(clinicInfo.value.siret)}</p>` : ''}
+      ${clinicInfo.value.vatNumber ? `<p style="color:#666;font-size:13px;margin:4px 0">TVA intracommunautaire : ${escapeHtml(clinicInfo.value.vatNumber)}</p>` : ''}
     </div>
     <div style="text-align:right">
-      <p class="invoice-number">${invoice.number}</p>
-      <p style="color:#666;font-size:14px">Date: ${formatDate(invoice.date)}</p>
-      <p style="color:#666;font-size:14px">Echeance: ${formatDate(invoice.dueDate)}</p>
+      <p class="invoice-number">${escapeHtml(invoice.number)}</p>
+      <p style="color:#666;font-size:14px">Date: ${escapeHtml(formatDate(invoice.date))}</p>
+      <p style="color:#666;font-size:14px">Echeance: ${escapeHtml(formatDate(invoice.dueDate))}</p>
     </div>
   </div>
   <div style="margin-bottom:24px">
     <p style="color:#666;font-size:12px;text-transform:uppercase">${invoice.type === 'credit_note' ? 'Avoir établi pour' : 'Facturé à'}</p>
-    <p style="font-weight:600;font-size:16px">${invoice.clientName}</p>
-    ${invoice.petName ? `<p style="color:#666;font-size:14px">${invoice.petName}</p>` : ''}
+    <p style="font-weight:600;font-size:16px">${escapeHtml(invoice.clientName)}</p>
+    ${invoice.petName ? `<p style="color:#666;font-size:14px">${escapeHtml(invoice.petName)}</p>` : ''}
   </div>
   <table>
     <thead>
@@ -1197,23 +1247,23 @@ const downloadInvoice = (invoice: any) => {
   </table>
   <div class="totals">
     <div class="totals-table">
-      <div><span>Sous-total HT</span><span>${formatCurrency(invoice.subtotal)}</span></div>
+      <div><span>Sous-total HT</span><span>${escapeHtml(formatCurrency(invoice.subtotal))}</span></div>
       ${ventilationDe(invoice)
         .map(
           (part) =>
-            `<div><span>TVA ${part.rate} %${
-              ventilationDe(invoice).length > 1 ? ` sur ${formatCurrency(part.base)}` : ''
-            }</span><span>${formatCurrency(part.tva)}</span></div>`
+            `<div><span>TVA ${escapeHtml(part.rate)} %${
+              ventilationDe(invoice).length > 1 ? ` sur ${escapeHtml(formatCurrency(part.base))}` : ''
+            }</span><span>${escapeHtml(formatCurrency(part.tva))}</span></div>`
         )
         .join('')}
-      <div class="total-row"><span>Total TTC</span><span>${formatCurrency(invoice.total)}</span></div>
+      <div class="total-row"><span>Total TTC</span><span>${escapeHtml(formatCurrency(invoice.total))}</span></div>
     </div>
   </div>
-  ${invoice.notes ? `<div class="notes"><strong>Notes :</strong> ${invoice.notes}</div>` : ''}
-  ${invoice.type === 'credit_note' && invoice.creditReason ? `<div class="notes"><strong>Motif de l'avoir :</strong> ${invoice.creditReason}</div>` : ''}
+  ${invoice.notes ? `<div class="notes"><strong>Notes :</strong> ${escapeHtml(invoice.notes)}</div>` : ''}
+  ${invoice.type === 'credit_note' && invoice.creditReason ? `<div class="notes"><strong>Motif de l'avoir :</strong> ${escapeHtml(invoice.creditReason)}</div>` : ''}
   <div class="mentions">
     ${clinicInfo.value.vatExempt ? '<p>TVA non applicable, article 293 B du CGI.</p>' : ''}
-    ${invoice.type === 'credit_note' ? '' : `<p>Paiement à ${clinicInfo.value.paymentTermsDays ?? 30} jours à compter de la date de facture.</p>`}
+    ${invoice.type === 'credit_note' ? '' : `<p>Paiement à ${escapeHtml(clinicInfo.value.paymentTermsDays ?? 30)} jours à compter de la date de facture.</p>`}
     ${invoice.type === 'credit_note' ? '' : '<p>En cas de retard de paiement, pénalités au taux de trois fois le taux d’intérêt légal, et indemnité forfaitaire pour frais de recouvrement de 40 €.</p>'}
   </div>
 </body></html>`)
@@ -1261,6 +1311,10 @@ const exportInvoices = async () => {
   const res = await fetch(`${baseUrl}/vet/exports/invoices`, {
     headers: { Authorization: `Bearer ${authStore.token}` },
   })
+  if (!res.ok) {
+    useToasts().push("L'export CSV des factures a échoué.")
+    return
+  }
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

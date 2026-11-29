@@ -5,6 +5,7 @@ import VetPrescriptionItem from '#models/vet_prescription_item'
 import VetInventoryItem from '#models/vet_inventory_item'
 import VetInventoryMovement from '#models/vet_inventory_movement'
 import HealthBook from '#models/health_book'
+import { scopedPets } from '#services/vet_patient_scope'
 
 export default class VetPrescriptionsController {
   async index({ request, response, auth }: HttpContext) {
@@ -118,10 +119,13 @@ export default class VetPrescriptionsController {
       console.error('Auto-destock error (non-blocking):', e)
     }
 
-    // Auto-update pet health book if petId is provided
+    // Auto-update pet health book if petId belongs to this clinic
     if (petId) {
       try {
-        const healthBook = await HealthBook.query().where('pet_id', petId).first()
+        const scopedPet = await scopedPets(vet.id).where('id', petId).first()
+        const healthBook = scopedPet
+          ? await HealthBook.query().where('pet_id', scopedPet.id).first()
+          : null
         if (healthBook) {
           const currentMedications = healthBook.parseArrayField(healthBook.medications)
           const currentVisits = healthBook.parseArrayField(healthBook.vetVisits)
@@ -231,7 +235,13 @@ export default class VetPrescriptionsController {
     }
 
     const { status } = request.only(['status'])
-    if (status) prescription.status = status
+    const allowedStatuses = ['active', 'completed', 'cancelled']
+    if (status !== undefined) {
+      if (!allowedStatuses.includes(status)) {
+        return response.badRequest({ success: false, message: 'Statut invalide' })
+      }
+      prescription.status = status
+    }
     await prescription.save()
 
     return response.ok({ success: true, message: 'Ordonnance mise à jour' })

@@ -249,6 +249,8 @@ const charger = async () => {
   // que le reste de la page n'ait pas à savoir d'où vient la fiche.
   fiche.value = estExterne.value
     ? {
+        firstName: d.firstName ?? '',
+        lastName: d.lastName ?? '',
         nomComplet: [d.firstName, d.lastName].filter(Boolean).join(' ') || d.email || 'Client',
         email: d.email,
         telephone: d.phone,
@@ -259,6 +261,8 @@ const charger = async () => {
         totals: d.totals ?? null,
       }
     : {
+        firstName: d.user?.firstName ?? '',
+        lastName: d.user?.lastName ?? '',
         nomComplet: [d.user?.firstName, d.user?.lastName].filter(Boolean).join(' ') || d.user?.email || 'Client',
         email: d.user?.email,
         telephone: d.user?.phone,
@@ -283,10 +287,9 @@ const erreurEdition = ref('')
 const formulaire = ref({ firstName: '', lastName: '', email: '', phone: '', notes: '' })
 
 const ouvrirEdition = () => {
-  const parts = String(fiche.value?.nomComplet ?? '').split(' ')
   formulaire.value = {
-    firstName: parts[0] ?? '',
-    lastName: parts.slice(1).join(' '),
+    firstName: fiche.value?.firstName ?? '',
+    lastName: fiche.value?.lastName ?? '',
     email: fiche.value?.email ?? '',
     phone: fiche.value?.telephone ?? '',
     notes: fiche.value?.notes ?? '',
@@ -324,7 +327,15 @@ const formatDate = (d: string) =>
   d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
 const labelEspece = (e: string) =>
-  ({ dog: 'Chien', cat: 'Chat', nac: 'NAC' } as Record<string, string>)[e] || 'Animal'
+  ({
+    dog: 'Chien',
+    cat: 'Chat',
+    nac: 'NAC',
+    rabbit: 'Lapin',
+    bird: 'Oiseau',
+    horse: 'Cheval',
+    reptile: 'Reptile',
+  } as Record<string, string>)[e] || 'Animal'
 
 const age = (naissance: string) => {
   const ans = Math.floor((Date.now() - new Date(naissance).getTime()) / 31_557_600_000)
@@ -333,4 +344,5 @@ const age = (naissance: string) => {
 }
 
 onMounted(charger)
+watch(() => route.params.id, charger)
 </script>

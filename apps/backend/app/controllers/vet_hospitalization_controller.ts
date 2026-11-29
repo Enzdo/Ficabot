@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { DateTime } from 'luxon'
 import Veterinarian from '#models/veterinarian'
 import VetHospitalization from '#models/vet_hospitalization'
 import VetInventoryMovement from '#models/vet_inventory_movement'
@@ -197,9 +198,13 @@ export default class VetHospitalizationController {
       return response.notFound({ success: false, message: 'Hospitalisation non trouvée' })
     }
 
+    if (hospitalization.status === 'discharged') {
+      return response.badRequest({ success: false, message: 'Ce patient est déjà sorti' })
+    }
+
     const { notes } = request.only(['notes'])
     hospitalization.status = 'discharged'
-    hospitalization.actualDischarge = new Date().toISOString().split('T')[0]
+    hospitalization.actualDischarge = DateTime.now().toISODate()!
     await hospitalization.save()
 
     await VetHospitalizationLog.create({
@@ -223,11 +228,16 @@ export default class VetHospitalizationController {
     }
 
     const { type, content, data } = request.only(['type', 'content', 'data'])
+    const cleanedContent = typeof content === 'string' ? content.trim() : ''
+
+    if (!cleanedContent) {
+      return response.badRequest({ success: false, message: 'Le contenu du suivi est requis' })
+    }
 
     const log = await VetHospitalizationLog.create({
       hospitalizationId: hospitalization.id,
       type: type || 'note',
-      content,
+      content: cleanedContent,
       data: data || null,
     })
 

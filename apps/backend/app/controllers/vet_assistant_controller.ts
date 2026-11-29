@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import logger from '@adonisjs/core/services/logger'
 import Veterinarian from '#models/veterinarian'
 import VetAssistantService from '#services/vet_assistant_service'
 import { findScopedPetByToken } from '#services/vet_patient_scope'
@@ -37,16 +38,30 @@ export default class VetAssistantController {
     }
 
     try {
+      const safeHistory = Array.isArray(history)
+        ? history
+            .filter(
+              (turn: any) =>
+                turn &&
+                (turn.role === 'user' || turn.role === 'assistant') &&
+                typeof turn.content === 'string' &&
+                turn.content.trim().length > 0
+            )
+            .slice(-8)
+            .map((turn: any) => ({ role: turn.role as 'user' | 'assistant', content: turn.content }))
+        : []
+
       const service = new VetAssistantService()
       const result = await service.ask({
         question,
         pet,
         records: pet.medicalRecords ?? [],
-        history: Array.isArray(history) ? history : [],
+        history: safeHistory,
       })
 
       return response.ok({ success: true, data: result })
     } catch (error) {
+      logger.error({ err: error, petId: pet.id }, 'Échec de réponse de l’assistant patient')
       return response.internalServerError({
         success: false,
         message: "L'assistant n'a pas pu répondre. Réessayez dans un instant.",

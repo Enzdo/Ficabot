@@ -408,6 +408,8 @@ const updateCurrentTime = () => {
   }
 }
 
+watch(gridBounds, () => updateCurrentTime(), { deep: true })
+
 const getEndTime = (apt: Appointment): string => {
   const [h, m] = apt.startTime.split(':').map(Number)
   const totalMin = h * 60 + m + apt.duration
@@ -422,6 +424,9 @@ const getTypeLabel = (type: string): string => {
     surgery: 'Chirurgie',
     vaccination: 'Vaccination',
     checkup: 'Bilan',
+    emergency: 'Urgence',
+    grooming: 'Toilettage',
+    followup: 'Suivi',
     other: 'Autre',
   }
   return labels[type] || type
@@ -450,6 +455,9 @@ const getAppointmentClasses = (type: string, status?: string): string => {
     surgery: 'bg-danger-50 border-danger-300 text-danger-800',
     vaccination: 'bg-primary-50 border-primary-300 text-primary-800',
     checkup: 'bg-accent-100 border-accent-300 text-accent-800',
+    emergency: 'bg-danger-100 border-danger-400 text-danger-900',
+    grooming: 'bg-secondary-50 border-secondary-300 text-secondary-800',
+    followup: 'bg-success-50 border-success-300 text-success-800',
     other: 'bg-surface-100 border-surface-300 text-surface-700',
   }
   return map[type] || map.other

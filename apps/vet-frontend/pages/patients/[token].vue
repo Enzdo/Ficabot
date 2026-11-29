@@ -88,6 +88,7 @@
               {{ patient.owner.phone }}
             </a>
             <a
+              v-if="patient.owner.email"
               :href="`mailto:${patient.owner.email}`"
               class="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-surface-200 rounded-lg text-sm text-surface-700 hover:bg-surface-50 transition-colors"
             >
@@ -97,6 +98,7 @@
               {{ patient.owner.email }}
             </a>
             <NuxtLink
+              v-if="patient.owner.id"
               :to="`/clients?owner=${patient.owner.id}`"
               class="flex items-center gap-1.5 px-3 py-1.5 bg-primary-50 border border-primary-200 rounded-lg text-sm text-primary-700 hover:bg-primary-100 transition-colors"
             >
@@ -395,40 +397,230 @@
         </div>
       </div>
 
-      <!-- Attachments Tab -->
+      <!-- Attachments & Document Analysis Tab -->
       <div v-if="activeTab === 'attachments'" class="space-y-4">
         <div class="card">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-surface-900">Pièces jointes</h3>
-            <label class="btn-primary text-sm py-2 cursor-pointer">
-              + Ajouter un fichier
-              <input type="file" class="hidden" accept="image/*,.pdf,.doc,.docx" @change="uploadFile" />
-            </label>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+            <div>
+              <h3 class="font-semibold text-surface-900">Documents & Analyses</h3>
+              <p class="text-xs text-surface-500 mt-0.5">
+                Ajoutez un résultat d'analyse (PDF ou photo) ou un cliché radio pour le conserver et l'analyser avec l'IA.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select v-model="uploadCategory" class="input !py-2 text-sm w-auto">
+                <option value="lab_result">🧪 Résultat d'analyse</option>
+                <option value="xray">🩻 Cliché radio / Imagerie</option>
+                <option value="report">📄 Compte rendu</option>
+                <option value="other">📎 Autre document</option>
+              </select>
+              <label
+                class="btn-primary text-sm py-2 cursor-pointer inline-flex items-center gap-1.5"
+                :class="uploadingFile ? 'opacity-60 pointer-events-none' : ''"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                {{ uploadingFile ? 'Envoi…' : 'Ajouter un fichier' }}
+                <input type="file" class="hidden" accept="image/*,.pdf,.doc,.docx" :disabled="uploadingFile" @change="uploadFile" />
+              </label>
+            </div>
           </div>
 
-          <div v-if="attachments.length === 0" class="text-center py-8 text-surface-400">
-            <p>Aucun fichier joint</p>
+          <label class="inline-flex items-center gap-2 text-xs text-surface-600 mb-4 cursor-pointer select-none">
+            <input v-model="autoAnalyzeOnUpload" type="checkbox" class="rounded border-surface-300 text-primary-600 focus:ring-primary-500" />
+            Lancer automatiquement l'analyse IA après l'envoi (PDF et images)
+          </label>
+
+          <div v-if="attachments.length === 0" class="text-center py-10 text-surface-400 border border-dashed border-surface-200 rounded-xl">
+            <p class="font-medium text-surface-600">Aucun document dans ce dossier</p>
+            <p class="text-xs mt-1">Formats pris en charge pour l'analyse IA : PDF, JPG, PNG, WEBP (10 Mo max).</p>
           </div>
 
-          <div v-else class="space-y-2">
-            <div v-for="a in attachments" :key="a.id" class="flex items-center gap-3 p-3 bg-surface-50 rounded-lg">
-              <div class="w-10 h-10 rounded-lg flex items-center justify-center text-lg" :class="getFileTypeColor(a.fileType)">
-                {{ getFileTypeIcon(a.fileType) }}
+          <div v-else class="space-y-3">
+            <div
+              v-for="a in attachments"
+              :key="a.id"
+              class="rounded-xl border border-surface-200 bg-surface-50/70 overflow-hidden"
+            >
+              <div class="flex flex-wrap items-center gap-3 p-3.5">
+                <div class="w-10 h-10 rounded-lg flex items-center justify-center text-lg shrink-0" :class="getFileTypeColor(a.fileType)">
+                  {{ getCategoryIcon(a.category, a.fileType) }}
+                </div>
+                <div class="flex-1 min-w-[180px]">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="font-medium text-surface-900 text-sm truncate">{{ a.fileName }}</p>
+                    <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-white border border-surface-200 text-surface-600">
+                      {{ getCategoryLabel(a.category) }}
+                    </span>
+                    <span
+                      v-if="a.analysisStatus === 'completed'"
+                      class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-success-100 text-success-700"
+                    >
+                      Analysé IA
+                    </span>
+                    <span
+                      v-else-if="a.analysisStatus === 'failed'"
+                      class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-danger-100 text-danger-700"
+                    >
+                      Échec analyse
+                    </span>
+                  </div>
+                  <p class="text-xs text-surface-400 mt-0.5">
+                    {{ formatFileSize(a.fileSize) }} · {{ formatDate(a.createdAt) }}
+                  </p>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <button
+                    v-if="canAnalyzeFile(a.fileType)"
+                    type="button"
+                    class="btn-secondary !py-1.5 !px-3 text-xs inline-flex items-center gap-1.5"
+                    :disabled="analyzingIds[a.id]"
+                    @click="a.analysisResult && expandedAnalysisId !== a.id ? (expandedAnalysisId = a.id) : analyzeAttachment(a)"
+                  >
+                    <span v-if="analyzingIds[a.id]" class="animate-spin inline-block w-3.5 h-3.5 border-2 border-primary-600 border-t-transparent rounded-full" />
+                    <span v-else>✨</span>
+                    {{
+                      analyzingIds[a.id]
+                        ? 'Analyse en cours…'
+                        : a.analysisResult
+                          ? (expandedAnalysisId === a.id ? 'Ré-analyser' : 'Voir l’analyse')
+                          : 'Analyser avec l’IA'
+                    }}
+                  </button>
+                  <button
+                    v-if="a.analysisResult && expandedAnalysisId === a.id"
+                    type="button"
+                    class="p-2 text-surface-500 hover:bg-surface-200/70 rounded-lg text-xs"
+                    title="Replier l'analyse"
+                    @click="expandedAnalysisId = null"
+                  >
+                    Masquer
+                  </button>
+                  <button
+                    type="button"
+                    title="Télécharger"
+                    class="p-2 text-primary-600 hover:bg-primary-50 rounded-lg"
+                    @click="downloadAttachment(a.id, a.fileName)"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    title="Supprimer"
+                    class="p-2 text-surface-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg"
+                    @click="deleteAttachment(a.id)"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
               </div>
-              <div class="flex-1">
-                <p class="font-medium text-surface-900 text-sm">{{ a.fileName }}</p>
-                <p class="text-xs text-surface-400">{{ a.category }} - {{ formatFileSize(a.fileSize) }} - {{ formatDate(a.createdAt) }}</p>
+
+              <!-- Panneau d'analyse IA structurée -->
+              <div
+                v-if="a.analysisResult && expandedAnalysisId === a.id"
+                class="border-t border-surface-200 bg-white p-4 space-y-4"
+              >
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h4 class="font-semibold text-surface-900 text-sm">{{ a.analysisResult.title }}</h4>
+                    <p v-if="a.analysisResult.labOrClinic || a.analysisResult.examDate" class="text-xs text-surface-500 mt-0.5">
+                      {{ [a.analysisResult.labOrClinic, a.analysisResult.examDate ? `Examen du ${formatDate(a.analysisResult.examDate)}` : null].filter(Boolean).join(' · ') }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn-primary !py-1.5 !px-3 text-xs"
+                    :disabled="savingToRecordIds[a.id] || savedToRecordIds[a.id]"
+                    @click="saveAnalysisToRecord(a)"
+                  >
+                    {{
+                      savedToRecordIds[a.id]
+                        ? '✓ Ajouté au dossier médical'
+                        : savingToRecordIds[a.id]
+                          ? 'Enregistrement…'
+                          : 'Ajouter au dossier médical'
+                    }}
+                  </button>
+                </div>
+
+                <!-- Synthèse -->
+                <div class="rounded-lg bg-primary-50/70 border border-primary-100 p-3">
+                  <p class="text-xs font-semibold uppercase tracking-wide text-primary-700 mb-1">Synthèse</p>
+                  <p class="text-sm text-surface-800 leading-relaxed">{{ a.analysisResult.summary }}</p>
+                </div>
+
+                <!-- Points d'attention -->
+                <div
+                  v-if="a.analysisResult.attentionPoints?.length"
+                  class="rounded-lg bg-warning-50 border border-warning-200 p-3"
+                >
+                  <p class="text-xs font-semibold uppercase tracking-wide text-warning-800 mb-1.5">Points d'attention</p>
+                  <ul class="list-disc pl-5 space-y-1 text-sm text-warning-900">
+                    <li v-for="(point, idx) in a.analysisResult.attentionPoints" :key="idx">{{ point }}</li>
+                  </ul>
+                </div>
+
+                <!-- Tableau des paramètres (analyses biochimie / hématologie) -->
+                <div v-if="a.analysisResult.parameters?.length" class="space-y-3">
+                  <p class="text-xs font-semibold uppercase tracking-wide text-surface-500">Paramètres extraits</p>
+                  <div class="overflow-x-auto rounded-lg border border-surface-200">
+                    <table class="w-full text-sm">
+                      <thead class="bg-surface-50 text-xs text-surface-500 uppercase">
+                        <tr>
+                          <th class="text-left py-2 px-3 font-medium">Section</th>
+                          <th class="text-left py-2 px-3 font-medium">Paramètre</th>
+                          <th class="text-left py-2 px-3 font-medium">Résultat</th>
+                          <th class="text-left py-2 px-3 font-medium">Normes</th>
+                          <th class="text-center py-2 px-3 font-medium">Statut</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-surface-100">
+                        <tr
+                          v-for="(param, idx) in a.analysisResult.parameters"
+                          :key="idx"
+                          :class="param.status === 'high' || param.status === 'low' ? 'bg-warning-50/50' : ''"
+                        >
+                          <td class="py-2 px-3 text-xs text-surface-500">{{ param.group }}</td>
+                          <td class="py-2 px-3 font-medium text-surface-900">{{ param.name }}</td>
+                          <td class="py-2 px-3 font-mono text-xs text-surface-900">{{ param.value }}</td>
+                          <td class="py-2 px-3 font-mono text-xs text-surface-500">{{ param.referenceRange || '—' }}</td>
+                          <td class="py-2 px-3 text-center">
+                            <span :class="getParamStatusClass(param.status)">
+                              {{ getParamStatusLabel(param.status) }}
+                            </span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <!-- Observations (radios / échographies / divers) -->
+                <div v-if="a.analysisResult.findings?.length">
+                  <p class="text-xs font-semibold uppercase tracking-wide text-surface-500 mb-1.5">Observations</p>
+                  <ul class="list-disc pl-5 space-y-1 text-sm text-surface-700">
+                    <li v-for="(finding, idx) in a.analysisResult.findings" :key="idx">{{ finding }}</li>
+                  </ul>
+                </div>
+
+                <!-- Pistes cliniques -->
+                <div v-if="a.analysisResult.clinicalTracks?.length">
+                  <p class="text-xs font-semibold uppercase tracking-wide text-surface-500 mb-1.5">Pistes à envisager</p>
+                  <ul class="list-disc pl-5 space-y-1 text-sm text-surface-700">
+                    <li v-for="(track, idx) in a.analysisResult.clinicalTracks" :key="idx">{{ track }}</li>
+                  </ul>
+                </div>
+
+                <p class="text-[11px] text-surface-400 italic pt-1 border-t border-surface-100">
+                  {{ a.analysisResult.disclaimer }}
+                </p>
               </div>
-              <button @click="downloadAttachment(a.id, a.fileName)" class="p-2 text-primary-600 hover:bg-primary-50 rounded-lg">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-              </button>
-              <button @click="deleteAttachment(a.id)" class="p-2 text-surface-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                </svg>
-              </button>
             </div>
           </div>
         </div>
@@ -634,7 +826,7 @@ const activeTab = ref('healthbook')
 const tabs = [
   { id: 'healthbook', label: '📋 Carnet de santé' },
   { id: 'weight', label: '⚖️ Poids' },
-  { id: 'attachments', label: '📎 Fichiers' },
+  { id: 'attachments', label: '📎 Documents & Analyses' },
   { id: 'records', label: '📄 Dossier médical' },
   { id: 'addnote', label: '✏️ Ajouter une note' },
 ]
@@ -653,7 +845,13 @@ const weightRecords = ref<any[]>([])
 const showAddWeight = ref(false)
 const weightForm = ref({ weight: 0, date: new Date().toISOString().split('T')[0], notes: '' })
 const attachments = ref<any[]>([])
-const uploadCategory = ref('other')
+const uploadCategory = ref('lab_result')
+const autoAnalyzeOnUpload = ref(true)
+const uploadingFile = ref(false)
+const expandedAnalysisId = ref<number | null>(null)
+const analyzingIds = reactive<Record<number, boolean>>({})
+const savingToRecordIds = reactive<Record<number, boolean>>({})
+const savedToRecordIds = reactive<Record<number, boolean>>({})
 
 // ---------- Assistant du dossier ----------
 // Panneau additif : il lit le dossier via l'API, il n'ecrit rien.
@@ -946,8 +1144,11 @@ const fetchPatient = async () => {
 }
 
 const loadWeightRecords = async () => {
-  if (!patient.value?.name) return
-  const response = await api.get<any>(`/vet/weight?petName=${encodeURIComponent(patient.value.name)}`)
+  if (!patient.value?.id && !patient.value?.name) return
+  const query = patient.value.id
+    ? `petId=${encodeURIComponent(patient.value.id)}`
+    : `petName=${encodeURIComponent(patient.value.name)}`
+  const response = await api.get<any>(`/vet/weight?${query}`)
   if (response.success && response.data) {
     weightRecords.value = response.data
   }
@@ -968,10 +1169,73 @@ const addWeight = async () => {
 }
 
 const loadAttachments = async () => {
-  if (!patient.value?.name) return
-  const response = await api.get<any>(`/vet/attachments?petName=${encodeURIComponent(patient.value.name)}`)
+  if (!patient.value?.id && !patient.value?.name) return
+  const query = patient.value.id
+    ? `petId=${encodeURIComponent(patient.value.id)}`
+    : `petName=${encodeURIComponent(patient.value.name)}`
+  const response = await api.get<any>(`/vet/attachments?${query}`)
   if (response.success && response.data) {
     attachments.value = response.data
+  }
+}
+
+const ANALYZABLE_EXTS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif'])
+const canAnalyzeFile = (type: string) => ANALYZABLE_EXTS.has((type || '').toLowerCase().replace(/^\./, ''))
+
+const getCategoryLabel = (category: string) =>
+  ({
+    lab_result: "Résultat d'analyse",
+    xray: 'Radio / Imagerie',
+    report: 'Compte rendu',
+    other: 'Document',
+  } as Record<string, string>)[category] || 'Document'
+
+const getCategoryIcon = (category: string, fileType: string) => {
+  if (category === 'lab_result') return '🧪'
+  if (category === 'xray') return '🩻'
+  return getFileTypeIcon(fileType)
+}
+
+const getParamStatusLabel = (status: string) =>
+  ({ low: 'Bas', normal: 'Normal', high: 'Élevé', unknown: '—' } as Record<string, string>)[status] || '—'
+
+const getParamStatusClass = (status: string) => {
+  if (status === 'high') return 'inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-danger-100 text-danger-700'
+  if (status === 'low') return 'inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-warning-100 text-warning-800'
+  if (status === 'normal') return 'inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-success-100 text-success-700'
+  return 'inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-surface-100 text-surface-500'
+}
+
+const analyzeAttachment = async (attachment: any) => {
+  analyzingIds[attachment.id] = true
+  try {
+    const response = await api.post<any>(`/vet/attachments/${attachment.id}/analyze`, {}, { silent: true })
+    if (response.success && response.data) {
+      const idx = attachments.value.findIndex((item) => item.id === attachment.id)
+      if (idx !== -1) attachments.value[idx] = response.data
+      expandedAnalysisId.value = attachment.id
+      useToasts().push('Analyse IA terminée.', 'success')
+    } else {
+      useToasts().push(response.message || "L'analyse IA du document a échoué.")
+    }
+  } finally {
+    analyzingIds[attachment.id] = false
+  }
+}
+
+const saveAnalysisToRecord = async (attachment: any) => {
+  savingToRecordIds[attachment.id] = true
+  try {
+    const response = await api.post<any>(`/vet/attachments/${attachment.id}/save-to-record`, {}, { silent: true })
+    if (response.success) {
+      savedToRecordIds[attachment.id] = true
+      useToasts().push('Synthèse ajoutée au dossier médical.', 'success')
+      await loadPatient()
+    } else {
+      useToasts().push(response.message || "Impossible d'ajouter la synthèse au dossier.")
+    }
+  } finally {
+    savingToRecordIds[attachment.id] = false
   }
 }
 
@@ -982,24 +1246,35 @@ const uploadFile = async (event: Event) => {
 
   const formData = new FormData()
   formData.append('file', file)
+  if (patient.value.id) formData.append('petId', String(patient.value.id))
   formData.append('petName', patient.value.name)
-  formData.append('category', 'other')
+  formData.append('category', uploadCategory.value || 'other')
 
   const authStore = useVetAuthStore()
   const config = useRuntimeConfig()
   const baseUrl = config.public.apiBase || 'http://localhost:3333'
 
+  uploadingFile.value = true
   try {
     const res = await fetch(`${baseUrl}/vet/attachments`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${authStore.token}` },
       body: formData,
     })
-    const data = await res.json()
-    if (data.success) {
-      loadAttachments()
+    const data = await res.json().catch(() => null)
+    if (res.ok && data?.success && data.data) {
+      await loadAttachments()
+      if (autoAnalyzeOnUpload.value && canAnalyzeFile(data.data.fileType)) {
+        await analyzeAttachment(data.data)
+      }
+    } else {
+      useToasts().push(data?.message || "L'envoi du document a échoué.")
     }
-  } catch {}
+  } catch {
+    useToasts().push("Erreur de connexion lors de l'envoi du document.")
+  } finally {
+    uploadingFile.value = false
+  }
   input.value = ''
 }
 
@@ -1011,6 +1286,10 @@ const downloadAttachment = async (id: number, fileName: string) => {
   const res = await fetch(`${baseUrl}/vet/attachments/${id}/download`, {
     headers: { Authorization: `Bearer ${authStore.token}` },
   })
+  if (!res.ok) {
+    useToasts().push('Le téléchargement du document a échoué.')
+    return
+  }
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

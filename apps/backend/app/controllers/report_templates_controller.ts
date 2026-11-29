@@ -298,10 +298,12 @@ export default class ReportTemplatesController {
 
   private cleanSections(raw: unknown) {
     if (!Array.isArray(raw)) return []
+    const seen = new Set<string>()
     return raw
       .filter((s: any) => s && typeof s.label === 'string' && s.label.trim())
-      .map((s: any, i: number) => ({
-        key:
+      .slice(0, 20)
+      .map((s: any, i: number) => {
+        const base =
           (typeof s.key === 'string' && s.key.trim()) ||
           s.label
             .trim()
@@ -310,11 +312,21 @@ export default class ReportTemplatesController {
             .replace(/[̀-ͯ]/g, '')
             .replace(/[^a-z0-9]+/g, '_')
             .replace(/^_|_$/g, '') ||
-          `rubrique_${i + 1}`,
-        label: s.label.trim().slice(0, 80),
-        hint: typeof s.hint === 'string' ? s.hint.trim().slice(0, 160) : '',
-      }))
-      .slice(0, 20)
+          `rubrique_${i + 1}`
+
+        let key = base
+        let suffix = 2
+        while (seen.has(key)) {
+          key = `${base}_${suffix++}`
+        }
+        seen.add(key)
+
+        return {
+          key,
+          label: s.label.trim().slice(0, 80),
+          hint: typeof s.hint === 'string' ? s.hint.trim().slice(0, 160) : '',
+        }
+      })
   }
 
   private present(t: ReportTemplate, favorite: boolean) {

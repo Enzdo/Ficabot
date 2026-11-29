@@ -22,9 +22,9 @@
           <section v-if="details.internalNotes" class="sheet-section"><h3>Notes internes · équipe</h3><p class="whitespace-pre-wrap">{{ details.internalNotes }}</p></section>
         </div>
         <footer class="sheet-footer">
-          <NuxtLink :to="appointmentConsultationLink(details, patients)" class="btn-primary" @click="emit('close')">{{ patient ? 'Commencer la consultation' : 'Préparer la consultation' }}</NuxtLink>
-          <NuxtLink v-if="patient" :to="`/patients/${patient.vetToken}`" class="btn-secondary" @click="emit('close')">Ouvrir le dossier</NuxtLink>
-          <p v-if="!patient && !loading" class="text-xs text-surface-500 w-full">{{ patientsError ? 'Accès au dossier momentanément indisponible.' : 'Aucun dossier partagé associé. Vous pourrez sélectionner le patient dans la consultation.' }}</p>
+          <NuxtLink v-if="authStore.can('consultation')" :to="appointmentConsultationLink(details, patients)" class="btn-primary" @click="emit('close')">{{ patient ? 'Commencer la consultation' : 'Préparer la consultation' }}</NuxtLink>
+          <NuxtLink v-if="patient && authStore.can('patients')" :to="`/patients/${patient.vetToken}`" class="btn-secondary" @click="emit('close')">Ouvrir le dossier</NuxtLink>
+          <p v-if="!patient && !loading && authStore.can('patients')" class="text-xs text-surface-500 w-full">{{ patientsError ? 'Accès au dossier momentanément indisponible.' : 'Aucun dossier partagé associé. Vous pourrez sélectionner le patient dans la consultation.' }}</p>
         </footer>
       </template>
     </dialog>
@@ -34,6 +34,7 @@
 const props = defineProps<{ appointment: Record<string, any> | null }>()
 const emit = defineEmits<{ close: [] }>()
 const api = useVetApi()
+const authStore = useVetAuthStore()
 const dialog = ref<HTMLDialogElement>()
 const details = ref<Record<string, any> | null>(null)
 const patients = ref<Record<string, any>[]>([])
@@ -53,7 +54,11 @@ const loadDetails = async () => {
   if (!selected) return
   const version = ++requestVersion
   loading.value = true; error.value = ''; patientsError.value = false
-  const results = await Promise.allSettled([api.get<any>(`/vet/appointments/${selected.id}`), api.get<any[]>('/vet/patients')])
+  const canReadPatients = authStore.can('patients')
+  const results = await Promise.allSettled([
+    api.get<any>(`/vet/appointments/${selected.id}`),
+    canReadPatients ? api.get<any[]>('/vet/patients') : Promise.resolve({ success: true, data: [] as any[] }),
+  ])
   if (version !== requestVersion) return
   const result = results[0]
   if (result.status === 'fulfilled' && result.value.success && result.value.data?.id != null) {

@@ -178,8 +178,9 @@ let pollInterval: any = null
 
 onMounted(async () => {
   await loadConversations()
-  // Poll for new messages every 5 seconds
+  // Poll for new messages every 5 seconds (en pause quand l'onglet est caché)
   pollInterval = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return
     if (selectedConversation.value) {
       loadMessages(selectedConversation.value.id, true)
     }
@@ -213,27 +214,42 @@ const selectConversation = async (conv: any) => {
 
 const loadMessages = async (conversationId: number, silent = false) => {
   if (!silent) messagesLoading.value = true
-  
+
+  const el = messagesContainer.value
+  const wasNearBottom =
+    !silent ||
+    !el ||
+    el.scrollHeight - el.scrollTop - el.clientHeight < 120
+
   try {
-    const response = await api.get<any>(`/vet/chat/conversations/${conversationId}/messages`)
+    const response = await api.get<any>(`/vet/chat/conversations/${conversationId}/messages`, {
+      silent,
+    })
+    // Si l'utilisateur a changé de conversation entre-temps, ignorer la réponse obsolète.
+    if (selectedConversation.value?.id !== conversationId) return
+
     if (response.success) {
       messages.value = response.data
-      
+
       // Update unread count in conversation list
-      const conv = conversations.value.find(c => c.id === conversationId)
+      const conv = conversations.value.find((c) => c.id === conversationId)
       if (conv) conv.unreadCount = 0
-      
-      // Scroll to bottom
-      nextTick(() => {
-        if (messagesContainer.value) {
-          messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
-        }
-      })
+
+      // Ne pas casser la lecture quand le praticien remonte l'historique.
+      if (wasNearBottom) {
+        nextTick(() => {
+          if (messagesContainer.value) {
+            messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+          }
+        })
+      }
     }
   } catch (e) {
     console.error('Error loading messages:', e)
   } finally {
-    messagesLoading.value = false
+    if (selectedConversation.value?.id === conversationId) {
+      messagesLoading.value = false
+    }
   }
 }
 

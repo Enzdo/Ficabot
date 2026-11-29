@@ -67,6 +67,12 @@ export default class VetInvoicesController {
       if (avoir.cancelsInvoiceId) annuleePar.set(avoir.cancelsInvoiceId, avoir.number)
     }
 
+    // Une facture annulée par un avoir n'est plus en attente ni en retard.
+    const visibleInvoices =
+      status === 'pending' || status === 'overdue'
+        ? invoices.filter((invoice) => !annuleePar.has(invoice.id))
+        : invoices
+
     // Ce qui a été encaissé sur chaque facture, en une requête groupée. Sans
     // cela, un paiement en deux fois est invisible : la facture reste « en
     // attente » sans dire qu'elle est à moitié réglée.
@@ -85,7 +91,7 @@ export default class VetInvoicesController {
     // refaire le calcul, et sans se fier à un statut stocké qui ne bouge jamais.
     return response.ok({
       success: true,
-      data: invoices.map((invoice) => ({
+      data: visibleInvoices.map((invoice) => ({
         ...invoice.serialize(),
         isOverdue:
           !annuleePar.has(invoice.id) &&
@@ -109,12 +115,12 @@ export default class VetInvoicesController {
   async stats({ response, auth }: HttpContext) {
     const vet = auth.user as Veterinarian
     const now = DateTime.now()
-    const startOfMonth = now.startOf('month').toSQL()
-    const endOfMonth = now.endOf('month').toSQL()
+    const startOfMonth = now.startOf('month').toISODate()!
+    const endOfMonth = now.endOf('month').toISODate()!
 
     const invoices = await VetInvoice.query()
       .where('veterinarian_id', vet.id)
-      .whereBetween('date', [startOfMonth!, endOfMonth!])
+      .whereBetween('date', [startOfMonth, endOfMonth])
 
     // Mois précédent, pour une comparaison réelle : l'écran affichait
     // « +0 % vs mois dernier » en permanence, la valeur étant forcée à zéro
@@ -123,8 +129,8 @@ export default class VetInvoicesController {
     const previousInvoices = await VetInvoice.query()
       .where('veterinarian_id', vet.id)
       .whereBetween('date', [
-        previousMonth.startOf('month').toSQL()!,
-        previousMonth.endOf('month').toSQL()!,
+        previousMonth.startOf('month').toISODate()!,
+        previousMonth.endOf('month').toISODate()!,
       ])
 
     const today = now.toFormat('yyyy-MM-dd')

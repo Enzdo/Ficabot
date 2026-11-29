@@ -15,7 +15,7 @@
           </svg>
           Ajouter un rendez-vous
         </NuxtLink>
-        <NuxtLink to="/appointments" class="btn-secondary">Ouvrir mon planning <span aria-hidden="true">↗</span></NuxtLink>
+        <NuxtLink v-if="authStore.can('agenda')" to="/appointments" class="btn-secondary">Ouvrir mon planning <span aria-hidden="true">↗</span></NuxtLink>
         <button v-if="!edition" type="button" class="btn-secondary flex items-center gap-2" @click="ouvrirEdition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h10M4 18h7" />
@@ -708,7 +708,7 @@ const loadDashboard = async () => {
   // les écrans qui lui sont fermés : un refus attendu affiché comme une panne.
   const resources = ([
     ['patients', '/vet/patients', patients, 'patients'],
-    ['appointments', '/vet/appointments', appointments, 'agenda'],
+    ['appointments', `/vet/appointments?date=${today.value}`, appointments, 'agenda'],
     ['reminders', '/vet/reminders/upcoming', reminders, 'reminders'],
     ['hospital', '/vet/hospitalizations/stats', hospital, 'hospitalization'],
     ['inventory', '/vet/inventory/stats', inventory, 'stock'],
@@ -739,12 +739,17 @@ const loadDashboard = async () => {
  * valent la peine d'être lancées.
  */
 const chargerLayout = async () => {
-  const response = await api.get<any>('/vet/dashboard/layout')
-  // `null` = jamais personnalisé : on sert la disposition par défaut, qui
-  // pourra évoluer avec le logiciel. Une liste vide est un choix, on la garde.
-  layout.value = Array.isArray(response.data?.layout)
-    ? response.data.layout.map((element: any) => ({ ...element }))
-    : LAYOUT_DEFAUT.map((element) => ({ ...element }))
+  try {
+    const response = await api.get<any>('/vet/dashboard/layout', { silent: true })
+    // `null` = jamais personnalisé : on sert la disposition par défaut, qui
+    // pourra évoluer avec le logiciel. Une liste vide est un choix, on la garde.
+    layout.value =
+      response.success && Array.isArray(response.data?.layout)
+        ? response.data.layout.map((element: any) => ({ ...element }))
+        : LAYOUT_DEFAUT.map((element) => ({ ...element }))
+  } catch {
+    layout.value = LAYOUT_DEFAUT.map((element) => ({ ...element }))
+  }
 }
 
 onMounted(async () => {

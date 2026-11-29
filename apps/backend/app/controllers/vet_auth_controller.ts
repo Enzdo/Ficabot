@@ -146,24 +146,17 @@ export default class VetAuthController {
       success: true,
       data: {
         vet: {
-          id: vet.id,
-          email: vet.email,
-          firstName: vet.firstName,
-          lastName: vet.lastName,
-          clinicName: vet.clinicName,
-          phone: vet.phone,
-          address: vet.address,
-          licenseNumber: vet.licenseNumber,
-          specialization: vet.specialization,
-          isVerified: vet.isVerified,
-          subscriptionActive: hasActiveAccess(vet),
+          ...this.clinicPayload(vet),
           verificationStatus: vet.verificationStatus,
-          clinic: vet.clinic ? {
-            id: vet.clinic.id,
-            name: vet.clinic.name,
-            address: vet.clinic.address,
-          } : null,
+          clinic: vet.clinic
+            ? {
+                id: vet.clinic.id,
+                name: vet.clinic.name,
+                address: vet.clinic.address,
+              }
+            : null,
         },
+        actor: this.actorPayload(vet, null),
         token: { token: token.value!.release(), type: 'bearer' },
       },
     })

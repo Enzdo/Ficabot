@@ -83,32 +83,40 @@ export default class VetRecordsController {
     const reports = scoped.length
       ? await MedicalRecord.query()
           .whereIn('pet_id', scoped.map((pet) => pet.id))
-          .preload('pet', (q) => q.preload('user'))
+          .preload('pet', (q) => q.preload('user').preload('externalClient'))
           .orderBy('date', 'desc')
       : []
 
-    const mapReport = (record: MedicalRecord) => ({
-      kind: 'report' as const,
-      id: record.id,
-      petName: record.pet?.name || 'Inconnu',
-      petSpecies: record.pet?.species || null,
-      petBreed: record.pet?.breed || '',
-      clientName:
+    const mapReport = (record: MedicalRecord) => {
+      const ext = (record.pet as any)?.externalClient
+      const ownerName =
         [record.pet?.user?.firstName, record.pet?.user?.lastName].filter(Boolean).join(' ') ||
         record.pet?.user?.email ||
-        'Inconnu',
-      date: toDateKey(record.date ? record.date.toJSDate() : null),
-      type: record.type,
-      title: record.title,
-      body: record.description || '',
-      vetName: record.vetName,
-      // Différent de la création : le compte rendu a été repris depuis.
-      amendedAt:
-        record.updatedAt && record.createdAt &&
-        record.updatedAt.toMillis() - record.createdAt.toMillis() > 1000
-          ? record.updatedAt.toISO()
-          : null,
-    })
+        [ext?.firstName, ext?.lastName].filter(Boolean).join(' ') ||
+        ext?.email ||
+        'Inconnu'
+
+      return {
+        kind: 'report' as const,
+        id: record.id,
+        petName: record.pet?.name || 'Inconnu',
+        petSpecies: record.pet?.species || null,
+        petBreed: record.pet?.breed || '',
+        clientName: ownerName,
+        date: toDateKey(record.date ? record.date.toJSDate() : null),
+        type: record.type,
+        title: record.title,
+        body: record.description || '',
+        vetName: record.vetName,
+        // Différent de la création : le compte rendu a été repris depuis.
+        amendedAt:
+          record.updatedAt &&
+          record.createdAt &&
+          record.updatedAt.toMillis() - record.createdAt.toMillis() > 1000
+            ? record.updatedAt.toISO()
+            : null,
+      }
+    }
 
     let records: any[] = [
       ...appointments.map((apt) => ({ kind: 'appointment' as const, ...mapRecord(apt) })),
@@ -116,18 +124,23 @@ export default class VetRecordsController {
     ]
 
     // Les rendez-vous sont déjà filtrés en base ; les comptes rendus le sont
-    // ici, sur leur titre, leur corps et le nom de l'animal.
+    // ici, sur leur titre, leur corps, l'animal et le propriétaire.
     if (search) {
       const needle = String(search).toLowerCase()
       records = records.filter(
         (r) =>
           r.kind === 'appointment' ||
-          `${r.title} ${r.body} ${r.petName}`.toLowerCase().includes(needle)
+          `${r.title} ${r.body} ${r.petName} ${r.clientName}`.toLowerCase().includes(needle)
       )
     }
 
+    // Les comptes rendus dictés portent `visit` et les vaccins manuels `vaccine`,
+    // alors que le filtre d'écran envoie `consultation` et `vaccination`.
     if (type) {
-      records = records.filter((r) => r.kind === 'appointment' || r.type === type)
+      const matchingTypes = new Set<string>([String(type)])
+      if (type === 'consultation') matchingTypes.add('visit')
+      if (type === 'vaccination') matchingTypes.add('vaccine')
+      records = records.filter((r) => r.kind === 'appointment' || matchingTypes.has(r.type))
     }
 
     if (species) {

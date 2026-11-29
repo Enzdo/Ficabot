@@ -66,7 +66,14 @@ export default class VetPreDiagnosesController {
             .preload('user')
             .preload('synthesisResult')
             .preload('aiResponses')
-            .firstOrFail()
+            .first()
+
+        if (!preDiagnosis) {
+            return response.notFound({
+                success: false,
+                message: 'Pré-diagnostic introuvable',
+            })
+        }
 
         // Mark as viewed if first time
         if (!preDiagnosis.veterinarianViewedAt) {
@@ -87,24 +94,41 @@ export default class VetPreDiagnosesController {
     async respond({ auth, params, request, response }: HttpContext) {
         const vet = auth.user as Veterinarian
         const { responseText } = request.only(['responseText'])
+        const cleaned = typeof responseText === 'string' ? responseText.trim() : ''
+
+        if (!cleaned) {
+            return response.badRequest({
+                success: false,
+                message: 'La réponse ne peut pas être vide',
+            })
+        }
 
         const preDiagnosis = await PreDiagnosis.query()
             .where('id', params.id)
             .where('veterinarianId', vet.id)
-            .firstOrFail()
+            .first()
 
-        preDiagnosis.veterinarianResponse = responseText
+        if (!preDiagnosis) {
+            return response.notFound({
+                success: false,
+                message: 'Pré-diagnostic introuvable',
+            })
+        }
+
+        preDiagnosis.veterinarianResponse = cleaned
         preDiagnosis.veterinarianResponseAt = DateTime.now()
         await preDiagnosis.save()
 
         // Load pet info for notification
         await preDiagnosis.load('pet')
 
+        const vetDisplayName = [vet.firstName, vet.lastName].filter(Boolean).join(' ') || 'Vétérinaire'
+
         // Create real-time notification for pet owner
         await UserNotification.create({
             userId: preDiagnosis.userId,
             type: 'vet_response',
-            title: `Réponse du Dr. ${vet.name}`,
+            title: `Réponse du Dr. ${vetDisplayName}`,
             message: `Votre vétérinaire a répondu concernant ${preDiagnosis.pet.name}`,
             relatedEntityType: 'pre_diagnosis',
             relatedEntityId: preDiagnosis.id,
@@ -128,6 +152,14 @@ export default class VetPreDiagnosesController {
     async aiChat({ auth, params, request, response }: HttpContext) {
         const vet = auth.user as Veterinarian
         const { message, conversationHistory = [] } = request.only(['message', 'conversationHistory'])
+        const cleanedMessage = typeof message === 'string' ? message.trim() : ''
+
+        if (!cleanedMessage) {
+            return response.badRequest({
+                success: false,
+                message: 'Le message ne peut pas être vide',
+            })
+        }
 
         const preDiagnosis = await PreDiagnosis.query()
             .where('id', params.id)
@@ -138,19 +170,39 @@ export default class VetPreDiagnosesController {
             })
             .preload('synthesisResult')
             .preload('aiResponses')
-            .firstOrFail()
+            .first()
+
+        if (!preDiagnosis) {
+            return response.notFound({
+                success: false,
+                message: 'Pré-diagnostic introuvable',
+            })
+        }
 
         // Build context for AI
         const systemPrompt = this.buildVetChatSystemPrompt(preDiagnosis)
 
+        const safeHistory = Array.isArray(conversationHistory)
+            ? conversationHistory
+                .filter(
+                    (msg: any) =>
+                        msg &&
+                        (msg.role === 'user' || msg.role === 'assistant') &&
+                        typeof msg.content === 'string' &&
+                        msg.content.trim().length > 0
+                )
+                .slice(-20)
+                .map((msg: any) => ({
+                    role: msg.role as 'user' | 'assistant',
+                    content: msg.content,
+                }))
+            : []
+
         // Prepare conversation
         const messages: OpenAI.Chat.ChatCompletionMessageParam[] = [
             { role: 'system', content: systemPrompt },
-            ...conversationHistory.map((msg: any) => ({
-                role: msg.role as 'user' | 'assistant',
-                content: msg.content,
-            })),
-            { role: 'user', content: message },
+            ...safeHistory,
+            { role: 'user', content: cleanedMessage },
         ]
 
         try {
@@ -168,8 +220,8 @@ export default class VetPreDiagnosesController {
                 data: {
                     response: aiResponse,
                     conversationHistory: [
-                        ...conversationHistory,
-                        { role: 'user', content: message },
+                        ...safeHistory,
+                        { role: 'user', content: cleanedMessage },
                         { role: 'assistant', content: aiResponse },
                     ],
                 },
@@ -250,7 +302,14 @@ export default class VetPreDiagnosesController {
         const notification = await VetNotification.query()
             .where('id', params.id)
             .where('veterinarianId', vet.id)
-            .firstOrFail()
+            .first()
+
+        if (!notification) {
+            return response.notFound({
+                success: false,
+                message: 'Notification introuvable',
+            })
+        }
 
         notification.isRead = true
         notification.readAt = DateTime.now()

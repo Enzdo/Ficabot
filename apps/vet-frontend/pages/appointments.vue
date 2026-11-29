@@ -581,15 +581,12 @@ const loadEmployees = async () => {
 }
 
 const loadClients = async () => {
-  // `/vet/clients` répond un objet — clients liés, clients externes, invitations
-  // — et non un tableau. Le code appelait `.filter` dessus : la liste déroulante
-  // du formulaire de rendez-vous levait une exception et restait vide, pour le
-  // titulaire comme pour ses employés.
-  //
-  // Les deux familles ont leur place ici : un client sans compte propriétaire
-  // prend rendez-vous comme les autres.
+  if (!authStore.can('clients')) {
+    clients.value = []
+    return
+  }
   try {
-    const response = await api.get<any>('/vet/clients')
+    const response = await api.get<any>('/vet/clients', { silent: true })
     if (!response.success || !response.data) return
 
     const linked = (response.data.clients || []).filter((c: any) => c.status === 'accepted')
@@ -627,19 +624,25 @@ const filteredAppointments = computed(() => {
   return result
 })
 
+const toLocalKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
 const weekDays = computed(() => {
   const days = []
   const start = new Date(currentWeekStart.value)
-  start.setDate(start.getDate() - start.getDay() + 1)
-  
+  const day = start.getDay()
+  start.setDate(start.getDate() - (day === 0 ? 6 : day - 1))
+  const todayKey = localToday()
+
   for (let i = 0; i < 7; i++) {
     const date = new Date(start)
     date.setDate(start.getDate() + i)
+    const key = toLocalKey(date)
     days.push({
-      date: date.toISOString().split('T')[0],
+      date: key,
       dayName: date.toLocaleDateString('fr-FR', { weekday: 'short' }),
       dayNumber: date.getDate(),
-      isToday: date.toISOString().split('T')[0] === new Date().toISOString().split('T')[0],
+      isToday: key === todayKey,
     })
   }
   return days

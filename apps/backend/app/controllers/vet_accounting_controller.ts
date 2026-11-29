@@ -35,10 +35,14 @@ import db from '@adonisjs/lucid/services/db'
 export default class VetAccountingController {
   /** Bornes d'une période demandée, par défaut le mois en cours. */
   private periode(request: HttpContext['request']) {
-    const from = String(request.input('from') ?? '').slice(0, 10)
-    const to = String(request.input('to') ?? '').slice(0, 10)
+    const rawFrom = String(request.input('from') ?? '').slice(0, 10)
+    const rawTo = String(request.input('to') ?? '').slice(0, 10)
+    const parsedFrom = rawFrom ? DateTime.fromISO(rawFrom) : null
+    const parsedTo = rawTo ? DateTime.fromISO(rawTo) : null
 
-    if (from && to) return { from, to }
+    if (parsedFrom?.isValid && parsedTo?.isValid) {
+      return { from: parsedFrom.toISODate()!, to: parsedTo.toISODate()! }
+    }
 
     const now = DateTime.now()
     return {
@@ -93,6 +97,13 @@ export default class VetAccountingController {
 
     if (!invoice) {
       return response.notFound({ success: false, message: 'Facture non trouvée' })
+    }
+
+    if (invoice.status === 'draft') {
+      return response.badRequest({
+        success: false,
+        message: "Un brouillon ne peut pas être encaissé. Émettez d'abord la facture.",
+      })
     }
 
     if (invoice.type === 'credit_note') {
@@ -503,10 +514,14 @@ export default class VetAccountingController {
     const vet = auth.user as Veterinarian
     const through = String(request.input('through') ?? '').slice(0, 7)
 
-    if (!/^\d{4}-\d{2}$/.test(through)) {
+    const parsedThrough = /^\d{4}-\d{2}$/.test(through)
+      ? DateTime.fromISO(`${through}-01`)
+      : null
+
+    if (!parsedThrough || !parsedThrough.isValid) {
       return response.badRequest({
         success: false,
-        message: 'Mois attendu au format AAAA-MM.',
+        message: 'Mois attendu au format AAAA-MM valide.',
       })
     }
 

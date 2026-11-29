@@ -91,7 +91,7 @@
             <p v-if="r.description" class="text-xs text-surface-400 mt-0.5">{{ r.description }}</p>
           </div>
           <div class="text-right">
-            <p :class="['text-sm font-medium', isOverdue(r.dueDate) ? 'text-danger-600' : 'text-surface-500']">
+            <p :class="['text-sm font-medium', r.status === 'pending' && isOverdue(r.dueDate) ? 'text-danger-600' : 'text-surface-500']">
               {{ formatDate(r.dueDate) }}
             </p>
             <p v-if="isOverdue(r.dueDate) && r.status === 'pending'" class="text-xs text-danger-500">En retard</p>
@@ -225,9 +225,12 @@ const filteredReminders = computed(() => {
 
 const fetchReminders = async () => {
   loading.value = true
-  const response = await api.get<any>('/vet/reminders')
-  if (response.success) reminders.value = response.data
-  loading.value = false
+  try {
+    const response = await api.get<any>('/vet/reminders')
+    if (response.success) reminders.value = response.data || []
+  } finally {
+    loading.value = false
+  }
 }
 
 const fetchUpcoming = async () => {
@@ -278,8 +281,12 @@ const deleteReminder = async (id: number) => {
   if (response.success) { fetchReminders(); fetchUpcoming() }
 }
 
-const isOverdue = (d: string) => new Date(d) < new Date(new Date().toISOString().split('T')[0])
-const formatDate = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+const localTodayKey = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+const isOverdue = (d: string) => Boolean(d) && String(d).slice(0, 10) < localTodayKey()
+const formatDate = (d: string) => new Date(d.length === 10 ? `${d}T00:00:00` : d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 const getTypeIcon = (t: string) => ({ vaccine: '💉', deworming: '💊', treatment: '🩺', checkup: '📋', other: '🔔' }[t] || '🔔')
 const getTypeColor = (t: string) => ({ vaccine: 'bg-primary-100', deworming: 'bg-secondary-100', treatment: 'bg-accent-100', checkup: 'bg-success-100', other: 'bg-surface-100' }[t] || 'bg-surface-100')
 </script>

@@ -288,9 +288,7 @@ export default class VetPatientsController {
         avatarUrl: pet.avatarUrl,
         healthBook: pet.healthBook,
         medicalRecords: pet.medicalRecords,
-        owner: {
-          ...this.ownerOf(pet),
-        },
+        owner: this.ownerOf(pet),
       },
     })
   }

@@ -501,8 +501,8 @@ const createClient = async () => {
 
 const search = ref('')
 
-const matchesSearch = (text: string) =>
-  !search.value || text.toLowerCase().includes(search.value.toLowerCase())
+const matchesSearch = (text: string | null | undefined) =>
+  !search.value || (text ?? '').toLowerCase().includes(search.value.toLowerCase())
 
 const filteredClients = computed(() =>
   data.value.clients.filter((c) =>

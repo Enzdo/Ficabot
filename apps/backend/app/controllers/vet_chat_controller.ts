@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { DateTime } from 'luxon'
 import VetChatMessage from '#models/vet_chat_message'
 import UserVeterinarian from '#models/user_veterinarian'
 import Veterinarian from '#models/veterinarian'
@@ -18,7 +19,9 @@ export default class VetChatController {
 
     // Get last message and unread count for each conversation
     const conversations = await Promise.all(
-      links.map(async (link) => {
+      links
+        .filter((link) => Boolean(link.user))
+        .map(async (link) => {
         const lastMessage = await VetChatMessage.query()
           .where('user_veterinarian_id', link.id)
           .orderBy('created_at', 'desc')
@@ -147,7 +150,7 @@ export default class VetChatController {
     })
 
     // Update conversation timestamp
-    link.updatedAt = new Date() as any
+    link.updatedAt = DateTime.now()
     await link.save()
 
     return response.created({

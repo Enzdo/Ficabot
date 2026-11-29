@@ -453,7 +453,7 @@ export default class VetClientsController {
       'notes',
     ])
 
-    const cleanEmail = (email || '').trim() || null
+    const cleanEmail = (email || '').trim().toLowerCase() || null
 
     if (!cleanEmail && !(firstName || '').trim() && !(lastName || '').trim()) {
       return response.badRequest({
@@ -465,7 +465,7 @@ export default class VetClientsController {
     if (cleanEmail) {
       const existing = await VetExternalClient.query()
         .where('veterinarian_id', vet.id)
-        .where('email', cleanEmail)
+        .whereRaw('LOWER(email) = ?', [cleanEmail])
         .first()
 
       if (existing) {
@@ -654,7 +654,7 @@ export default class VetClientsController {
       return response.created({
         success: true,
         type: 'app',
-        message: 'Invitation envoyée à un utilisateur Ficabot',
+        message: 'Invitation envoyée à un utilisateur Ficana',
         data: link,
       })
     }

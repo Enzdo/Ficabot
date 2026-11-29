@@ -17,7 +17,7 @@
     </div>
 
     <!-- KPI Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
       <div class="card">
         <div class="flex items-center gap-3">
           <div class="w-12 h-12 bg-primary-100 rounded-xl flex items-center justify-center">
@@ -93,7 +93,7 @@
 
     <div v-if="error" class="workspace-error mb-6" role="alert">{{ error }} <button type="button" @click="fetchAnalytics">Réessayer</button></div>
 
-    <div class="grid lg:grid-cols-2 gap-6 mb-8">
+    <div class="mb-8">
       <!-- Appointments by type -->
       <div class="card">
         <h3 class="font-semibold text-surface-900 mb-4">Répartition par type</h3>
@@ -125,7 +125,7 @@
       <h3 class="font-semibold text-surface-900 mb-4">Performance de l'équipe</h3>
 
       <p v-if="!loading && employeeStats.length === 0" class="text-sm text-surface-500 py-6 text-center">
-        Aucun membre d'équipe enregistré. Ajoutez-en depuis la page Rendez-vous.
+        Aucun membre d'équipe enregistré. Ajoutez-en depuis Paramètres › Équipe.
       </p>
 
       <div v-else class="overflow-x-auto">

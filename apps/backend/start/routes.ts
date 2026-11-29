@@ -758,6 +758,8 @@ const VetAttachmentsController = () => import('#controllers/vet_attachments_cont
 router.group(() => {
   router.get('/', [VetAttachmentsController, 'index'])
   router.post('/', [VetAttachmentsController, 'store'])
+  router.post('/:id/analyze', [VetAttachmentsController, 'analyze'])
+  router.post('/:id/save-to-record', [VetAttachmentsController, 'saveToRecord'])
   router.get('/:id/download', [VetAttachmentsController, 'download'])
   router.delete('/:id', [VetAttachmentsController, 'destroy'])
 }).prefix('/vet/attachments').use([middleware.vetAuth(), middleware.vetCan({ capability: 'records' })])

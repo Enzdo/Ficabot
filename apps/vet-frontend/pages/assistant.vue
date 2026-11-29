@@ -223,6 +223,15 @@
             </svg>
             Rattacher un patient
           </button>
+          <button
+            v-else
+            type="button"
+            class="btn-secondary shrink-0 px-3 py-2 text-xs sm:px-4 sm:text-sm"
+            title="Revenir à une discussion générale"
+            @click="detachPatient"
+          >
+            Détacher
+          </button>
         </header>
 
         <!-- Fil de la conversation -->
@@ -479,6 +488,84 @@
                             @click="creerOrdonnance(prop)"
                           >
                             {{ prop.enCours ? 'Création…' : 'Créer l’ordonnance' }}
+                          </button>
+                          <button
+                            type="button"
+                            class="btn-secondary !py-1.5 !px-3 text-sm"
+                            :disabled="prop.enCours"
+                            @click="prop.etat = 'refuse'"
+                          >
+                            Écarter
+                          </button>
+                        </div>
+                      </template>
+
+                      <!-- ─── Rappel préparé ─── -->
+                      <template v-else-if="prop.type === 'rappel'">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-surface-500">
+                          Rappel de soin — {{ prop.cible.petName }}
+                        </p>
+
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                          <div class="sm:col-span-2">
+                            <label class="text-xs text-surface-500">Intitulé</label>
+                            <input
+                              v-model="prop.rappel.title"
+                              type="text"
+                              class="input mt-1 !py-1.5 text-sm"
+                              :disabled="Boolean(prop.etat) || prop.enCours"
+                            />
+                          </div>
+                          <div>
+                            <label class="text-xs text-surface-500">Catégorie</label>
+                            <select
+                              v-model="prop.rappel.type"
+                              class="input mt-1 !py-1.5 text-sm"
+                              :disabled="Boolean(prop.etat) || prop.enCours"
+                            >
+                              <option value="vaccine">Vaccination</option>
+                              <option value="deworming">Vermifuge</option>
+                              <option value="antiparasitic">Antiparasitaire</option>
+                              <option value="checkup">Contrôle</option>
+                              <option value="other">Autre</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label class="text-xs text-surface-500">Échéance</label>
+                            <input
+                              v-model="prop.rappel.dueDate"
+                              type="date"
+                              class="input mt-1 !py-1.5 text-sm"
+                              :disabled="Boolean(prop.etat) || prop.enCours"
+                            />
+                          </div>
+                          <div class="sm:col-span-2">
+                            <label class="text-xs text-surface-500">Notes</label>
+                            <input
+                              v-model="prop.rappel.notes"
+                              type="text"
+                              class="input mt-1 !py-1.5 text-sm"
+                              :disabled="Boolean(prop.etat) || prop.enCours"
+                            />
+                          </div>
+                        </div>
+
+                        <p v-if="prop.etat === 'applique'" class="mt-2 text-sm text-success-600">
+                          Rappel programmé.
+                        </p>
+                        <p v-else-if="prop.etat === 'refuse'" class="mt-2 text-sm text-surface-500">
+                          Écarté.
+                        </p>
+                        <p v-else-if="prop.erreur" class="workspace-error mt-2" role="alert">{{ prop.erreur }}</p>
+
+                        <div v-if="!prop.etat" class="mt-3 flex gap-2">
+                          <button
+                            type="button"
+                            class="btn-primary !py-1.5 !px-3 text-sm"
+                            :disabled="prop.enCours || !prop.rappel.title?.trim() || !prop.rappel.dueDate"
+                            @click="creerRappel(prop)"
+                          >
+                            {{ prop.enCours ? 'Enregistrement…' : 'Programmer le rappel' }}
                           </button>
                           <button
                             type="button"
@@ -1119,7 +1206,18 @@ const deliver = async (message: ThreadMessage) => {
       empty: !answer,
     })
 
-    if (conversation.value && data.title) conversation.value.title = data.title
+    if (conversation.value) {
+      if (data.title) conversation.value.title = data.title
+      if (data.petToken && data.petToken !== conversation.value.petToken) {
+        conversation.value.petToken = data.petToken
+        conversation.value.petName = data.petName ?? conversation.value.petName
+        const item = conversations.value.find((c) => c.id === conversationId)
+        if (item) {
+          item.petToken = data.petToken
+          item.petName = data.petName ?? item.petName
+        }
+      }
+    }
     touchConversation(conversationId, data.title)
   } catch {
     markFailed(message, NETWORK_ERROR)
@@ -1524,8 +1622,10 @@ const basculerDictee = async () => {
 
     transcription.value = true
     try {
+      const mime = enregistreur?.mimeType || 'audio/webm'
+      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
       const formulaire = new FormData()
-      formulaire.append('audio', audio, 'question.webm')
+      formulaire.append('audio', audio, `question.${ext}`)
 
       const config = useRuntimeConfig()
       const reponse = await fetch(`${config.public.apiBase}/vet/assistant/transcribe`, {
@@ -1534,9 +1634,20 @@ const basculerDictee = async () => {
         body: formulaire,
       })
 
-      const data = await reponse.json()
+      if (reponse.status === 401) {
+        authStore.logout()
+        navigateTo('/login')
+        return
+      }
 
-      if (!data?.success || !data.data?.text) {
+      let data: any = null
+      try {
+        data = await reponse.json()
+      } catch {
+        data = null
+      }
+
+      if (!reponse.ok || !data?.success || !data.data?.text) {
         actionError.value = data?.message || "La dictée n'a pas pu être transcrite."
         return
       }
@@ -1646,9 +1757,57 @@ const formatRelative = (iso: string | null) => {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+const detachPatient = async () => {
+  if (!activeId.value) return
+  const response = await api.patch<any>(`/vet/assistant/conversations/${activeId.value}`, {
+    petToken: null,
+  })
+  if (!response.success) return
+  if (conversation.value) {
+    conversation.value.petToken = null
+    conversation.value.petName = null
+  }
+  const item = conversations.value.find((c) => c.id === activeId.value)
+  if (item) {
+    item.petToken = null
+    item.petName = null
+  }
+}
+
+const creerRappel = async (prop: any) => {
+  prop.enCours = true
+  prop.erreur = ''
+
+  const response = await api.post(
+    '/vet/reminders',
+    {
+      petId: prop.cible.petId,
+      userId: prop.cible.userId ?? undefined,
+      petName: prop.cible.petName,
+      clientName: prop.cible.clientName || '',
+      type: prop.rappel.type,
+      title: prop.rappel.title.trim(),
+      dueDate: prop.rappel.dueDate,
+      notes: prop.rappel.notes?.trim() || undefined,
+    },
+    { silent: true }
+  )
+
+  prop.enCours = false
+  if (response.success) {
+    prop.etat = 'applique'
+  } else {
+    prop.erreur = response.message || "Le rappel n'a pas pu être enregistré."
+  }
+}
+
 const formatSourceDate = (value: string | null) => {
   if (!value) return ''
-  const date = new Date(value.length === 10 ? `${value}T00:00:00` : value)
+  // Le serveur renvoie dd/MM/yyyy : le passer tel quel à `new Date()` inversait jour et mois.
+  const fr = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim())
+  const date = fr
+    ? new Date(Number(fr[3]), Number(fr[2]) - 1, Number(fr[1]))
+    : new Date(value.length === 10 ? `${value}T00:00:00` : value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 }

@@ -496,15 +496,23 @@ onMounted(async () => {
   }
 
   /**
-   * L'accès aux écrans en essai se relit à chaque chargement.
-   *
-   * Sans cela, l'ouvrir ou le fermer côté serveur n'aurait d'effet qu'à la
-   * prochaine reconnexion — et une session ouverte avant l'indicateur ne le
-   * connaîtrait jamais.
+   * L'accès aux écrans en essai, l'abonnement et la grille de droits se
+   * relisent à chaque chargement : un changement côté serveur prend effet sans
+   * attendre la prochaine reconnexion.
    */
-  const me = await useVetApi().get<any>('/vet/auth/me')
-  if (me.success && typeof me.data?.betaFeatures === 'boolean') {
-    authStore.setBetaFeatures(me.data.betaFeatures)
+  if (authStore.isAuthenticated) {
+    const me = await useVetApi().get<any>('/vet/auth/me', { silent: true })
+    if (me.success && me.data) {
+      if (typeof me.data.betaFeatures === 'boolean') {
+        authStore.setBetaFeatures(me.data.betaFeatures)
+      }
+      if (typeof me.data.subscriptionActive === 'boolean') {
+        authStore.setSubscriptionActive(me.data.subscriptionActive)
+      }
+      if (me.data.actor && Array.isArray(me.data.actor.capabilities)) {
+        authStore.setActor(me.data.actor)
+      }
+    }
   }
 })
 
