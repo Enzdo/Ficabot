@@ -55,10 +55,19 @@ function serializeUserAppointment(appt: VetAppointment) {
     : null
 
   // Combine date + startTime en ISO si la date ne contient pas encore d'heure (RDV créé côté cabinet)
-  let appointmentDate = json.appointmentDate as string
+  const rawDate = json.appointmentDate as unknown
+  let appointmentDate =
+    rawDate instanceof Date
+      ? rawDate.toISOString()
+      : rawDate != null
+        ? String(rawDate)
+        : ''
   const timeStr = (json.startTime || json.appointmentTime) as string | null
-  if (appointmentDate && !appointmentDate.includes('T') && timeStr && /^\d{2}:\d{2}/.test(timeStr)) {
-    appointmentDate = `${appointmentDate.slice(0, 10)}T${timeStr.slice(0, 5)}:00`
+  if (appointmentDate && timeStr && /^\d{2}:\d{2}/.test(timeStr)) {
+    const dateOnly = appointmentDate.slice(0, 10)
+    if (!appointmentDate.includes('T') || appointmentDate.includes('T00:00:00')) {
+      appointmentDate = `${dateOnly}T${timeStr.slice(0, 5)}:00`
+    }
   }
 
   return {
