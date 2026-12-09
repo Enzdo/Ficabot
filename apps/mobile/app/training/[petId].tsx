@@ -238,7 +238,7 @@ export default function TrainingQuestionnaireScreen() {
           </Text>
           <Text style={s.introSub}>
             {total} questions, environ {minutes} minutes. Répondez d'après ce que fait
-            vraiment votre chien aujourd'hui, pas d'après son meilleur jour — c'est ce qui
+            vraiment votre chien aujourd'hui, pas d'après son meilleur jour : c'est ce qui
             rend le plan utile.
           </Text>
 

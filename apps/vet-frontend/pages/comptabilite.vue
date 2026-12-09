@@ -12,7 +12,15 @@
         </div>
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <label class="label" for="periode-mois">Période</label>
+            <label class="label" for="periode-mode">Vue</label>
+            <select id="periode-mode" v-model="periodeMode" class="input">
+              <option value="month">Mois</option>
+              <option value="quarter">Trimestre</option>
+              <option value="year">Année complète</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="periode-mois">{{ periodeMode === 'year' ? 'Année de référence' : 'Période' }}</label>
             <input id="periode-mois" v-model="mois" type="month" class="input" />
           </div>
           <button type="button" class="btn-secondary" :disabled="loading" @click="loadAll">
@@ -307,6 +315,7 @@ const { push } = useToasts()
 
 const moisCourant = () => new Date().toISOString().slice(0, 7)
 
+const periodeMode = ref<'month' | 'quarter' | 'year'>('month')
 const mois = ref(moisCourant())
 const loading = ref(false)
 const exporting = ref(false)
@@ -338,15 +347,29 @@ const closeNotice = ref('')
 /** Clôturer est irréversible : réservé au titulaire, comme les paramètres. */
 const canClose = computed(() => authStore.can('settings'))
 
-/** Les bornes du mois choisi. Le dernier jour se calcule, il n'est pas 31. */
+/** Les bornes de la période choisie (mois, trimestre ou exercice complet). */
 const bornes = computed(() => {
   const [a, m] = mois.value.split('-').map(Number)
+  if (periodeMode.value === 'year') {
+    return { from: `${a}-01-01`, to: `${a}-12-31` }
+  }
+  if (periodeMode.value === 'quarter') {
+    const qStartMonth = Math.floor((m - 1) / 3) * 3 + 1
+    const qEndMonth = qStartMonth + 2
+    const fin = new Date(Date.UTC(a, qEndMonth, 0))
+    return {
+      from: `${a}-${String(qStartMonth).padStart(2, '0')}-01`,
+      to: `${a}-${String(qEndMonth).padStart(2, '0')}-${String(fin.getUTCDate()).padStart(2, '0')}`,
+    }
+  }
   const fin = new Date(Date.UTC(a, m, 0))
   return {
     from: `${mois.value}-01`,
     to: `${mois.value}-${String(fin.getUTCDate()).padStart(2, '0')}`,
   }
 })
+
+watch(periodeMode, () => loadAll())
 
 const paymentsTotal = computed(() =>
   payments.value.reduce((s, p) => s + Number(p.amount), 0)

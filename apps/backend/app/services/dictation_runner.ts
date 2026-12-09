@@ -1,9 +1,9 @@
 import { readFile, unlink } from 'node:fs/promises'
 import { DateTime } from 'luxon'
 import logger from '@adonisjs/core/services/logger'
-import Pet from '#models/pet'
 import VetDictation, { RUNNING_STATUSES } from '#models/vet_dictation'
 import ConsultationService from '#services/consultation_service'
+import { findScopedPetByToken } from '#services/vet_patient_scope'
 
 /**
  * Traitement différé d'une dictée.
@@ -46,7 +46,8 @@ export default class DictationRunner {
       await dictation.save()
 
       const service = new ConsultationService()
-      const transcript = await service.transcribe(audio, filename, dictation.language)
+      const mode = dictation.mode === 'ambient' ? 'ambient' : 'dictation'
+      const transcript = await service.transcribe(audio, filename, dictation.language, mode)
 
       // L'audio ne sert plus à rien dès la transcription obtenue : on s'en
       // débarrasse avant la mise en forme, sans attendre la fin du travail.
@@ -65,15 +66,14 @@ export default class DictationRunner {
       await dictation.save()
 
       const pet = dictation.petToken
-        ? await Pet.query().where('vetToken', dictation.petToken).first()
+        ? await findScopedPetByToken(dictation.veterinarianId, dictation.petToken)
         : null
 
       const draft = await service.structure(transcript, pet, {
         templateId: dictation.templateId ?? undefined,
         instruction: dictation.instruction ?? undefined,
-        // Sans le praticien, ses modèles personnels resteraient invisibles au
-        // résolveur, qui retomberait sur la consultation générale.
         veterinarianId: dictation.veterinarianId,
+        mode,
       })
 
       dictation.status = 'done'

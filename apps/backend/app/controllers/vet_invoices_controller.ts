@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import db from '@adonisjs/lucid/services/db'
 import VetInvoice from '#models/vet_invoice'
 import Veterinarian from '#models/veterinarian'
 import VetPayment from '#models/vet_payment'
@@ -347,28 +348,77 @@ export default class VetInvoicesController {
     const { subtotal, tax, total, taxRate } = totauxDepuisVentilation(ventilation)
 
     // Deux créations simultanées peuvent viser le même rang : on retente sur
-    // collision plutôt que de renvoyer une erreur 500 au praticien.
+    // collision plutôt que de renvoyer une erreur 500 au praticien. Facture,
+    // lignes et marquage des mouvements de stock partagent une transaction :
+    // un échec sur une ligne ne laisse jamais de facture vide en base ni dans
+    // la chaîne comptable.
+    const requestedIds = (request.input('movementIds') || []) as unknown[]
+    const candidateIds = Array.isArray(requestedIds)
+      ? requestedIds.map(Number).filter(Number.isFinite)
+      : []
+
     let invoice: VetInvoice | null = null
     let lastError: unknown = null
 
     for (let attempt = 0; attempt < 5 && !invoice; attempt++) {
       try {
-        invoice = await VetInvoice.create({
-          veterinarianId: vet.id,
-          number: await this.nextInvoiceNumber(vet.id),
-          clientName: data.clientName,
-          clientEmail: data.clientEmail || null,
-          userId: lien.userId,
-          externalClientId: lien.externalClientId,
-          petName: data.petName || null,
-          date: data.date,
-          dueDate: data.dueDate,
-          subtotal,
-          taxRate,
-          tax,
-          total,
-          status: data.status || 'pending',
-          notes: data.notes || null,
+        invoice = await db.transaction(async (trx) => {
+          const created = await VetInvoice.create(
+            {
+              veterinarianId: vet.id,
+              number: await this.nextInvoiceNumber(vet.id),
+              clientName: data.clientName,
+              clientEmail: data.clientEmail || null,
+              userId: lien.userId,
+              externalClientId: lien.externalClientId,
+              petName: data.petName || null,
+              date: data.date,
+              dueDate: data.dueDate,
+              subtotal,
+              taxRate,
+              tax,
+              total,
+              status: data.status || 'pending',
+              notes: data.notes || null,
+            },
+            { client: trx }
+          )
+
+          for (const ligne of lignes) {
+            await created.related('items').create(
+              {
+                description: ligne.description,
+                quantity: ligne.quantity,
+                unitPrice: ligne.unitPrice,
+                total: ligne.total,
+                taxRate: ligne.taxRate,
+                tax: round2((ligne.total * ligne.taxRate) / 100),
+              },
+              { client: trx }
+            )
+          }
+
+          if (candidateIds.length > 0) {
+            const owned = await VetInventoryMovement.query({ client: trx })
+              .whereIn('id', candidateIds)
+              .whereHas('item', (q) => q.where('veterinarian_id', vet.id))
+              .select('id')
+
+            if (owned.length > 0) {
+              await VetInventoryMovement.query({ client: trx })
+                .whereIn('id', owned.map((m) => m.id))
+                .update({ billed: true })
+            }
+
+            if (owned.length !== candidateIds.length) {
+              logger.warn(
+                { vetId: vet.id, demandés: candidateIds.length, retenus: owned.length },
+                'Mouvements de stock hors périmètre ignorés à la facturation'
+              )
+            }
+          }
+
+          return created
         })
       } catch (error: any) {
         // 23505 = violation d'unicité côté Postgres. Toute autre erreur remonte.
@@ -385,8 +435,8 @@ export default class VetInvoicesController {
       })
     }
 
-    // Le journal inaltérable reçoit la pièce. Un brouillon n'y entre pas : il
-    // n'est pas encore une pièce, et il est encore modifiable.
+    // Le journal inaltérable reçoit la pièce une fois la transaction validée.
+    // Un brouillon n'y entre pas : il n'est pas encore une pièce, et il est encore modifiable.
     if (invoice.status !== 'draft') {
       await ouvrirSiNecessaire(vet)
       await enregistrer(vet.id, 'invoice', invoice.number, {
@@ -403,50 +453,6 @@ export default class VetInvoicesController {
           quantite: i.quantity,
           prixUnitaire: i.unitPrice,
         })),
-      })
-    }
-
-    // Les consommations reprises sont marquées facturées, pour qu'elles ne
-    // soient pas reproposées sur la facture suivante. Fait après la création :
-    // si l'insertion échoue, rien n'a été consommé côté marquage.
-    //
-    // Les identifiants viennent du client : on ne marque que les mouvements dont
-    // l'article appartient à ce praticien. Sans ce cadrage, un compte pouvait
-    // marquer « facturées » les consommations d'un confrère, qui ne les aurait
-    // alors plus vues remonter sur ses propres factures.
-    const requestedIds = (request.input('movementIds') || []) as unknown[]
-    const candidateIds = Array.isArray(requestedIds)
-      ? requestedIds.map(Number).filter(Number.isFinite)
-      : []
-
-    if (candidateIds.length > 0) {
-      const owned = await VetInventoryMovement.query()
-        .whereIn('id', candidateIds)
-        .whereHas('item', (q) => q.where('veterinarian_id', vet.id))
-        .select('id')
-
-      if (owned.length > 0) {
-        await VetInventoryMovement.query()
-          .whereIn('id', owned.map((m) => m.id))
-          .update({ billed: true })
-      }
-
-      if (owned.length !== candidateIds.length) {
-        logger.warn(
-          { vetId: vet.id, demandés: candidateIds.length, retenus: owned.length },
-          'Mouvements de stock hors périmètre ignorés à la facturation'
-        )
-      }
-    }
-
-    for (const ligne of lignes) {
-      await invoice.related('items').create({
-        description: ligne.description,
-        quantity: ligne.quantity,
-        unitPrice: ligne.unitPrice,
-        total: ligne.total,
-        taxRate: ligne.taxRate,
-        tax: round2((ligne.total * ligne.taxRate) / 100),
       })
     }
 

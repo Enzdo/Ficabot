@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import {
   Animated,
-  BackHandler,
   Dimensions,
+  Image,
   Pressable,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -15,266 +14,207 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { useAuthStore } from '@/stores/auth'
-import { colors, radius } from '@/constants/theme'
+import { colors, radius, shadow } from '@/constants/theme'
 
-const { width } = Dimensions.get('window')
-
-const SLIDES = [
-  {
-    key: 'welcome',
-    emoji: '🐾',
-    title: 'Bienvenue sur\nFicabot',
-    subtitle: 'L\'application tout-en-un pour prendre soin de vos animaux de compagnie.',
-    bg: [colors.dark, '#2E231F'] as [string, string],
-    light: true,
-  },
-  {
-    key: 'health',
-    emoji: '🩺',
-    title: 'Suivi de santé\ncentralisé',
-    subtitle: 'Vaccins, traitements, visites vétérinaires et poids — tout dans un seul endroit.',
-    bg: [colors.greenLight, '#D4EAB8'] as [string, string],
-    light: false,
-  },
-  {
-    key: 'ai',
-    emoji: '🤖',
-    title: 'Assistant IA\npersonnalisé',
-    subtitle: 'Posez vos questions à notre assistant intelligent, disponible 24h/24 pour vos compagnons.',
-    bg: ['#2B1F3A', '#1A1614'] as [string, string],
-    light: true,
-  },
-  {
-    key: 'plan',
-    emoji: '📅',
-    title: 'Prêt à\ncommencer ?',
-    subtitle: 'Créez votre compte gratuitement et ajoutez votre premier compagnon en moins d\'une minute.',
-    bg: [colors.beigeLight, colors.beige] as [string, string],
-    light: false,
-  },
-]
+const { height } = Dimensions.get('window')
+const BG = '#FAF7F2'
+const PHOTO_HEIGHT = Math.round(height * 0.58)
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets()
   const markOnboardingDone = useAuthStore((s) => s.markOnboardingDone)
-  const scrollRef = useRef<ScrollView>(null)
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const dotAnim = useRef(SLIDES.map((_, i) => new Animated.Value(i === 0 ? 1 : 0))).current
+
+  const fade = useRef(new Animated.Value(0)).current
+  const rise = useRef(new Animated.Value(18)).current
 
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (currentIndex > 0) { goToSlide(currentIndex - 1); return true }
-      return false
-    })
-    return () => sub.remove()
-  }, [currentIndex])
-
-  const goToSlide = (index: number) => {
-    scrollRef.current?.scrollTo({ x: index * width, animated: true })
-    Haptics.selectionAsync()
-    dotAnim.forEach((anim, i) => {
-      Animated.spring(anim, {
-        toValue: i === index ? 1 : 0,
-        useNativeDriver: false,
-        tension: 120,
-        friction: 7,
-      }).start()
-    })
-    setCurrentIndex(index)
-  }
-
-  const handleNext = () => {
-    if (currentIndex < SLIDES.length - 1) {
-      goToSlide(currentIndex + 1)
-    }
-  }
-
-  const handleSkip = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-    await markOnboardingDone()
-    router.replace('/(auth)/login')
-  }
+    Animated.parallel([
+      Animated.timing(fade, {
+        toValue: 1,
+        duration: 420,
+        useNativeDriver: true,
+      }),
+      Animated.spring(rise, {
+        toValue: 0,
+        tension: 70,
+        friction: 12,
+        useNativeDriver: true,
+      }),
+    ]).start()
+  }, [fade, rise])
 
   const handleRegister = async () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
     await markOnboardingDone()
     router.replace('/(auth)/register')
   }
 
   const handleLogin = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+    Haptics.selectionAsync()
     await markOnboardingDone()
     router.replace('/(auth)/login')
   }
 
-  const isLast = currentIndex === SLIDES.length - 1
-  const slide = SLIDES[currentIndex]
-
   return (
     <View style={styles.root}>
-      <StatusBar barStyle={slide.light ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
-      <ScrollView
-        ref={scrollRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        scrollEnabled={false}
-        style={styles.slider}
+      {/* Photo plein bord en haut, fondue dans le crème Ficana */}
+      <View style={styles.photoWrap}>
+        <Image
+          source={require('@/assets/images/onboarding/hero-dog.jpg')}
+          style={styles.heroPhoto}
+          resizeMode="cover"
+        />
+        <LinearGradient
+          colors={['rgba(250,247,242,0.5)', 'rgba(250,247,242,0)', 'rgba(250,247,242,0.82)', BG]}
+          locations={[0, 0.24, 0.8, 1]}
+          style={styles.photoFade}
+        />
+      </View>
+
+      {/* Logo Ficana centré en haut */}
+      <View style={[styles.brandBar, { top: insets.top + 16 }]}>
+        <Image
+          source={require('@/assets/images/brand/ficana-wordmark.png')}
+          style={styles.wordmark}
+          resizeMode="contain"
+        />
+      </View>
+
+      {/* Contenu bas : centré, épuré, zéro friction */}
+      <Animated.View
+        style={[
+          styles.content,
+          {
+            paddingBottom: Math.max(insets.bottom, 22),
+            opacity: fade,
+            transform: [{ translateY: rise }],
+          },
+        ]}
       >
-        {SLIDES.map((s) => (
-          <LinearGradient
-            key={s.key}
-            colors={s.bg}
-            start={{ x: 0.3, y: 0 }}
-            end={{ x: 0.7, y: 1 }}
-            style={styles.slide}
+        <View style={styles.textBlock}>
+          <Text style={styles.title}>Le carnet de santé{'\n'}de tes animaux.</Text>
+          <Text style={styles.subtitle}>
+            Vaccins, suivi vétérinaire et rappels.
+          </Text>
+        </View>
+
+        <View style={styles.actions}>
+          <Pressable
+            onPress={handleRegister}
+            style={({ pressed }) => [
+              styles.primaryBtn,
+              shadow.green,
+              pressed && styles.pressed,
+            ]}
           >
-            <View style={styles.emojiWrap}>
-              <Text style={styles.emoji}>{s.emoji}</Text>
-            </View>
-            <Text style={[styles.title, s.light ? styles.titleLight : styles.titleDark]}>
-              {s.title}
-            </Text>
-            <Text style={[styles.subtitle, s.light ? styles.subtitleLight : styles.subtitleDark]}>
-              {s.subtitle}
-            </Text>
-          </LinearGradient>
-        ))}
-      </ScrollView>
+            <Text style={styles.primaryBtnText}>Créer un compte</Text>
+          </Pressable>
 
-      {/* Dots */}
-      <View style={styles.dots}>
-        {SLIDES.map((_, i) => {
-          const dotWidth = dotAnim[i].interpolate({ inputRange: [0, 1], outputRange: [8, 24] })
-          const opacity = dotAnim[i].interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] })
-          return (
-            <Pressable key={i} onPress={() => goToSlide(i)} hitSlop={8}>
-              <Animated.View
-                style={[
-                  styles.dot,
-                  { width: dotWidth, opacity },
-                  slide.light ? styles.dotLight : styles.dotDark,
-                ]}
-              />
-            </Pressable>
-          )
-        })}
-      </View>
-
-      {/* CTA area */}
-      <View style={[styles.cta, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-        {isLast ? (
-          <>
-            <Pressable
-              onPress={handleRegister}
-              style={({ pressed }) => [styles.btnPrimary, pressed && styles.btnPressed]}
-            >
-              <Text style={styles.btnPrimaryText}>Créer mon compte</Text>
-            </Pressable>
-            <Pressable onPress={handleLogin} style={styles.btnSecondary}>
-              <Text style={[styles.btnSecondaryText, slide.light ? styles.textLight : styles.textDark]}>
-                J'ai déjà un compte
-              </Text>
-            </Pressable>
-          </>
-        ) : (
-          <View style={styles.row}>
-            <Pressable onPress={handleSkip} hitSlop={12}>
-              <Text style={[styles.skip, slide.light ? styles.textLight : styles.textDark]}>Passer</Text>
-            </Pressable>
-            <Pressable
-              onPress={handleNext}
-              style={({ pressed }) => [styles.nextBtn, pressed && styles.btnPressed]}
-            >
-              <Text style={styles.nextText}>Suivant →</Text>
-            </Pressable>
-          </View>
-        )}
-      </View>
+          <Pressable
+            onPress={handleLogin}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.loginLink,
+              pressed && { opacity: 0.5 },
+            ]}
+          >
+            <Text style={styles.loginLinkText}>Déjà un compte ? <Text style={styles.loginLinkBold}>Se connecter</Text></Text>
+          </Pressable>
+        </View>
+      </Animated.View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  root:    { flex: 1 },
-  slider:  { flex: 1 },
-  slide: {
-    width,
+  root: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 36,
-    paddingTop: 60,
-    paddingBottom: 20,
+    backgroundColor: BG,
   },
-
-  emojiWrap: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 40,
+  photoWrap: {
+    width: '100%',
+    height: PHOTO_HEIGHT,
+    overflow: 'hidden',
+    backgroundColor: '#E9E2D7',
   },
-  emoji: { fontSize: 56 },
-
-  title:       { fontSize: 36, fontWeight: '900', textAlign: 'center', lineHeight: 42, marginBottom: 16 },
-  titleLight:  { color: colors.white },
-  titleDark:   { color: colors.dark },
-  subtitle:       { fontSize: 16, textAlign: 'center', lineHeight: 24, opacity: 0.75 },
-  subtitleLight:  { color: colors.white },
-  subtitleDark:   { color: colors.gray[700] },
-
-  dots: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 20,
+  heroPhoto: {
+    width: '100%',
+    height: '100%',
   },
-  dot:      { height: 8, borderRadius: 4 },
-  dotLight: { backgroundColor: colors.white },
-  dotDark:  { backgroundColor: colors.dark },
-
-  cta: { paddingHorizontal: 24, gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-
-  btnPrimary: {
-    height: 54,
-    borderRadius: radius.full,
-    backgroundColor: colors.green,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.green,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 5,
+  photoFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
   },
-  btnPrimaryText: { fontSize: 17, fontWeight: '800', color: colors.white },
-  btnPressed: { transform: [{ scale: 0.96 }] },
-
-  btnSecondary: { alignItems: 'center', paddingVertical: 10 },
-  btnSecondaryText: { fontSize: 15, fontWeight: '600' },
-
-  nextBtn: {
-    height: 50,
+  brandBar: {
+    position: 'absolute',
+    left: 24,
+    right: 24,
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  wordmark: {
+    width: 112,
+    height: 26,
+  },
+  content: {
+    flex: 1,
     paddingHorizontal: 28,
-    borderRadius: radius.full,
+    justifyContent: 'space-between',
+    paddingTop: 10,
+  },
+  textBlock: {
+    alignItems: 'center',
+    gap: 10,
+  },
+  title: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+    color: colors.dark,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.gray[500],
+    textAlign: 'center',
+  },
+  actions: {
+    gap: 14,
+  },
+  primaryBtn: {
     backgroundColor: colors.green,
+    paddingVertical: 16,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.green,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 5,
   },
-  nextText:  { fontSize: 16, fontWeight: '800', color: colors.white },
-  skip:      { fontSize: 15, fontWeight: '600', opacity: 0.6 },
-
-  textLight: { color: colors.white },
-  textDark:  { color: colors.dark },
+  primaryBtnText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.white,
+  },
+  loginLink: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  loginLinkText: {
+    fontSize: 13.5,
+    color: colors.gray[500],
+  },
+  loginLinkBold: {
+    fontWeight: '700',
+    color: colors.dark,
+  },
+  pressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.985 }],
+  },
 })

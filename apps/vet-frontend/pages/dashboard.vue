@@ -707,12 +707,15 @@ const loadDashboard = async () => {
   // voyait un bandeau « certaines données n'ont pas pu être chargées » énumérant
   // les écrans qui lui sont fermés : un refus attendu affiché comme une panne.
   const resources = ([
-    ['patients', '/vet/patients', patients, 'patients'],
-    ['appointments', `/vet/appointments?date=${today.value}`, appointments, 'agenda'],
-    ['reminders', '/vet/reminders/upcoming', reminders, 'reminders'],
-    ['hospital', '/vet/hospitalizations/stats', hospital, 'hospitalization'],
-    ['inventory', '/vet/inventory/stats', inventory, 'stock'],
-  ] as const).filter(([, , , capability]) => authStore.can(capability))
+    ['patients', '/vet/patients', patients, 'patients', false],
+    ['appointments', `/vet/appointments?date=${today.value}`, appointments, 'agenda', false],
+    ['reminders', '/vet/reminders/upcoming', reminders, 'reminders', false],
+    ['hospital', '/vet/hospitalizations/stats', hospital, 'hospitalization', false],
+    ['inventory', '/vet/inventory/stats', inventory, 'stock', true],
+  ] as const).filter(
+    ([, , , capability, betaOnly]) =>
+      authStore.can(capability) && (!betaOnly || authStore.betaFeatures === true)
+  )
 
   await Promise.all(
     resources.map(async ([key, endpoint, target]) => {

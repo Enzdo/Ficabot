@@ -20,10 +20,12 @@ export interface PendingDictation {
   dictationId: number | null
   blob: Blob
   ext: string
-  token: string
+  token: string | null
   templateId: string
   language: string
   instruction: string
+  mode?: 'dictation' | 'ambient'
+  clientConsent?: boolean
   savedAt: number
 }
 

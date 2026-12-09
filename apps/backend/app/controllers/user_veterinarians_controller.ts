@@ -33,6 +33,10 @@ export default class UserVeterinariansController {
           clinicName: link.veterinarian.clinicName,
           phone: link.veterinarian.phone,
           address: link.veterinarian.address,
+          postalCode: link.veterinarian.postalCode,
+          city: link.veterinarian.city,
+          website: link.veterinarian.website,
+          openingHours: link.veterinarian.openingHours,
           specialization: link.veterinarian.specialization,
         },
       })),
@@ -60,10 +64,17 @@ export default class UserVeterinariansController {
         createdAt: link.createdAt,
         veterinarian: {
           id: link.veterinarian.id,
+          email: link.veterinarian.email,
           firstName: link.veterinarian.firstName,
           lastName: link.veterinarian.lastName,
           clinicName: link.veterinarian.clinicName,
           phone: link.veterinarian.phone,
+          address: link.veterinarian.address,
+          postalCode: link.veterinarian.postalCode,
+          city: link.veterinarian.city,
+          website: link.veterinarian.website,
+          openingHours: link.veterinarian.openingHours,
+          specialization: link.veterinarian.specialization,
         },
       })),
     })
@@ -251,12 +262,15 @@ export default class UserVeterinariansController {
     }
 
     const vets = await Veterinarian.query()
-      .where('is_verified', true)
+      .where((v) => {
+        v.where('is_verified', true).orWhere('verification_status', 'verified')
+      })
       .where((builder) => {
         builder
-          .where('first_name', 'like', `%${query}%`)
-          .orWhere('last_name', 'like', `%${query}%`)
-          .orWhere('clinic_name', 'like', `%${query}%`)
+          .where('first_name', 'ilike', `%${query}%`)
+          .orWhere('last_name', 'ilike', `%${query}%`)
+          .orWhere('clinic_name', 'ilike', `%${query}%`)
+          .orWhere('city', 'ilike', `%${query}%`)
       })
       .limit(10)
 
@@ -264,10 +278,16 @@ export default class UserVeterinariansController {
       success: true,
       data: vets.map(vet => ({
         id: vet.id,
+        email: vet.email,
         firstName: vet.firstName,
         lastName: vet.lastName,
         clinicName: vet.clinicName,
+        phone: vet.phone,
         address: vet.address,
+        postalCode: vet.postalCode,
+        city: vet.city,
+        website: vet.website,
+        openingHours: vet.openingHours,
         specialization: vet.specialization,
       })),
     })

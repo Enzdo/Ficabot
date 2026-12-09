@@ -13,14 +13,14 @@ export default class UserVetChatController {
       .where('user_id', user.id)
       .where('status', 'accepted')
       .preload('veterinarian', (query) => {
-        query.where('verification_status', 'verified').preload('clinic')
+        query.preload('clinic')
       })
       .orderBy('updated_at', 'desc')
 
-    // Filter only verified vets and get last message + unread count
+    // Filter verified vets (either verification_status or is_verified) and get last message + unread count
     const conversations = await Promise.all(
       links
-        .filter((link) => link.veterinarian?.verificationStatus === 'verified')
+        .filter((link) => link.veterinarian && (link.veterinarian.verificationStatus === 'verified' || link.veterinarian.isVerified))
         .map(async (link) => {
           const lastMessage = await VetChatMessage.query()
             .where('user_veterinarian_id', link.id)
@@ -88,10 +88,10 @@ export default class UserVetChatController {
     }
 
     // Check if vet is verified
-    if (link.veterinarian.verificationStatus !== 'verified') {
+    if (link.veterinarian.verificationStatus !== 'verified' && !link.veterinarian.isVerified) {
       return response.forbidden({
         success: false,
-        message: 'Ce vétérinaire n\'est pas encore vérifié',
+        message: "Ce vétérinaire n'est pas encore vérifié",
       })
     }
 
@@ -148,10 +148,10 @@ export default class UserVetChatController {
     }
 
     // Check if vet is verified
-    if (link.veterinarian.verificationStatus !== 'verified') {
+    if (link.veterinarian.verificationStatus !== 'verified' && !link.veterinarian.isVerified) {
       return response.forbidden({
         success: false,
-        message: 'Ce vétérinaire n\'est pas encore vérifié',
+        message: "Ce vétérinaire n'est pas encore vérifié",
       })
     }
 

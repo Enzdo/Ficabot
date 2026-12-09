@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Dimensions, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Dimensions, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import type { Href } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePetsStore } from '@/stores/pets'
 import { useExpensesStore } from '@/stores/expenses'
 import { useTrainingStore } from '@/stores/training'
+import { useVetStore } from '@/stores/vet'
 import { TrainingFollowUp } from '@/components/TrainingFollowUp'
 import { api, secureStorage } from '@/services/api'
 import { trace } from '@/services/crashLog'
@@ -68,6 +69,7 @@ export default function DashboardScreen() {
   const { pets, loading, fetchPets }  = usePetsStore()
   const { expenses, fetchExpenses }   = useExpensesStore()
   const fetchTraining                 = useTrainingStore((s) => s.fetchToday)
+  const { links: vetLinks, pending: vetPending, fetchAll: fetchVets } = useVetStore()
 
   const [nextAppt,    setNextAppt]    = useState<VetAppointment | null>(null)
   const [reminders,   setReminders]   = useState<Reminder[]>([])
@@ -87,6 +89,7 @@ export default function DashboardScreen() {
       fetchPets(),
       fetchExpenses(),
       fetchTraining(),
+      fetchVets(),
       (async () => {
         const r = await api.get<VetAppointment[]>('/appointments')
         if (r.success && r.data) {
@@ -226,10 +229,10 @@ export default function DashboardScreen() {
                 {displayName ? (
                   <>
                     <Text style={s.greetingLine}>{greeting},</Text>
-                    <Text style={s.greetingName} numberOfLines={1}>{displayName} 👋</Text>
+                    <Text style={s.greetingName} numberOfLines={1}>{displayName}</Text>
                   </>
                 ) : (
-                  <Text style={s.greetingName}>{greeting} 👋</Text>
+                  <Text style={s.greetingName}>{greeting}</Text>
                 )}
               </View>
               <Pressable
@@ -276,10 +279,6 @@ export default function DashboardScreen() {
                   {selectedPet.name} · {describeStage(selectedPet)}
                 </Text>
               </View>
-              <View style={s.aiPill}>
-                <View style={s.aiDot} />
-                <Text style={s.aiPillText}>IA prête</Text>
-              </View>
             </View>
           </LinearGradient>
         ) : (
@@ -288,17 +287,33 @@ export default function DashboardScreen() {
               {displayName ? (
                 <>
                   <Text style={s.greetingLine}>{greeting},</Text>
-                  <Text style={s.greetingName} numberOfLines={1}>{displayName} 👋</Text>
+                  <Text style={s.greetingName} numberOfLines={1}>{displayName}</Text>
                 </>
               ) : (
-                <Text style={s.greetingName}>{greeting} 👋</Text>
+                <Text style={s.greetingName}>{greeting}</Text>
               )}
             </View>
-            <View style={s.aiPill}>
-              <View style={s.aiDot} />
-              <Text style={s.aiPillText}>IA prête</Text>
-            </View>
           </View>
+        )}
+
+        {/* ── Invitation vétérinaire en attente ── */}
+        {vetPending.length > 0 && (
+          <Pressable
+            onPress={() => { Haptics.selectionAsync(); router.push('/vet') }}
+            style={({ pressed }) => [s.vetBanner, pressed && s.pressed]}
+          >
+            <View style={s.vetBannerIcon}>
+              <Ionicons name="medkit-outline" size={18} color={colors.greenDark} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.vetBannerTitle}>Invitation vétérinaire ({vetPending.length})</Text>
+              <Text style={s.vetBannerSub} numberOfLines={1}>
+                {vetPending[0].veterinarian.clinicName ||
+                  `Dr. ${[vetPending[0].veterinarian.firstName, vetPending[0].veterinarian.lastName].filter(Boolean).join(' ')}`}
+              </Text>
+            </View>
+            <Text style={s.vetBannerAction}>Voir</Text>
+          </Pressable>
         )}
 
         {/* ── Mes animaux ── */}
@@ -565,6 +580,88 @@ export default function DashboardScreen() {
           </View>
         )}
 
+        {/* ── Mon vétérinaire ── */}
+        {(() => {
+          const primaryVet =
+            vetLinks.find((l) => l.status === 'accepted' && l.isPrimary) ??
+            vetLinks.find((l) => l.status === 'accepted')
+          return (
+            <View>
+              <View style={s.sectionRow}>
+                <Text style={s.sectionTitle}>Mon vétérinaire</Text>
+                <Pressable onPress={() => router.push('/vet')} style={s.seeAll}>
+                  <Text style={s.seeAllText}>Gérer</Text>
+                  <Ionicons name="chevron-forward" size={13} color={colors.green} />
+                </Pressable>
+              </View>
+
+              {!primaryVet ? (
+                <Pressable
+                  onPress={() => { Haptics.selectionAsync(); router.push('/vet') }}
+                  style={({ pressed }) => [s.vetCard, pressed && s.pressed]}
+                >
+                  <View style={s.vetAvatarLight}>
+                    <Ionicons name="medkit-outline" size={20} color="#1A1614" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.vetTitle}>Relier mon vétérinaire</Text>
+                    <Text style={s.vetSub}>Partagez le carnet et échangez avec votre clinique</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />
+                </Pressable>
+              ) : (() => {
+                const vet = primaryVet.veterinarian
+                const vetName = [vet.firstName, vet.lastName].filter(Boolean).join(' ')
+                  ? `Dr. ${[vet.firstName, vet.lastName].filter(Boolean).join(' ')}`
+                  : vet.clinicName || 'Mon vétérinaire'
+                return (
+                  <View style={s.vetCardLinked}>
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync()
+                        router.push({ pathname: '/vet/[id]', params: { id: String(vet.id) } })
+                      }}
+                      style={s.vetTopRow}
+                    >
+                      <View style={s.vetAvatarDark}>
+                        <Ionicons name="medkit-outline" size={18} color="#FFFFFF" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.vetTitle} numberOfLines={1}>{vetName}</Text>
+                        {vet.clinicName ? <Text style={s.vetSub} numberOfLines={1}>{vet.clinicName}</Text> : null}
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={colors.gray[400]} />
+                    </Pressable>
+                    <View style={s.vetActions}>
+                      <Pressable
+                        onPress={() => {
+                          Haptics.selectionAsync()
+                          router.push({
+                            pathname: '/vet/chat/[id]',
+                            params: { id: String(primaryVet.id), name: vetName, clinic: vet.clinicName ?? '' },
+                          })
+                        }}
+                        style={({ pressed }) => [s.vetMsgBtn, pressed && { opacity: 0.85 }]}
+                      >
+                        <Ionicons name="chatbubble-outline" size={15} color="#FFFFFF" />
+                        <Text style={s.vetMsgBtnText}>Écrire au cabinet</Text>
+                      </Pressable>
+                      {vet.phone ? (
+                        <Pressable
+                          onPress={() => Linking.openURL(`tel:${vet.phone}`).catch(() => {})}
+                          style={({ pressed }) => [s.vetCallBtn, pressed && { opacity: 0.7 }]}
+                        >
+                          <Ionicons name="call-outline" size={16} color="#1A1614" />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </View>
+                )
+              })()}
+            </View>
+          )
+        })()}
+
         {/* ── Prochain rendez-vous ── */}
         <View>
           <View style={s.sectionRow}>
@@ -721,7 +818,7 @@ export default function DashboardScreen() {
                 </Text>
               </View>
               <View style={s.aiCardIcon}>
-                <Text style={{ fontSize: 36 }}>🤖</Text>
+                <Ionicons name="chatbubble-ellipses-outline" size={26} color={colors.green} />
               </View>
             </View>
             <View style={s.aiCardCta}>
@@ -761,7 +858,7 @@ export default function DashboardScreen() {
 const s = StyleSheet.create({
   safe:    { flex: 1, backgroundColor: colors.beigePale },
   scroll:  { flex: 1 },
-  content: { paddingHorizontal: 20, paddingBottom: 40, gap: 28, paddingTop: 16 },
+  content: { paddingHorizontal: 20, paddingBottom: 116, gap: 28, paddingTop: 16 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.97 }] },
 
   // Greeting
@@ -936,4 +1033,37 @@ const s = StyleSheet.create({
   aiCardCta:     { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(126,177,63,0.15)', paddingVertical: 12, paddingHorizontal: 16, borderRadius: radius.xl },
   aiCardCtaText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.white },
   aiAccentLine:  { position: 'absolute', bottom: 0, left: 0, right: 0, height: 2 },
+
+  // Vétérinaire
+  vetBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#F2F7EC', borderRadius: 18, padding: 14,
+    borderWidth: 1, borderColor: '#DCE8CE',
+  },
+  vetBannerIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  vetBannerTitle: { fontSize: 13.5, fontWeight: '700', color: '#1A1614' },
+  vetBannerSub: { fontSize: 12.5, color: '#5C564E', marginTop: 1 },
+  vetBannerAction: { fontSize: 13, fontWeight: '700', color: colors.greenDark, paddingHorizontal: 6 },
+  vetCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 13,
+    backgroundColor: '#FFFFFF', borderRadius: radius['2xl'], padding: 16,
+    borderWidth: 1, borderColor: '#EBE5DC',
+  },
+  vetCardLinked: {
+    backgroundColor: '#FFFFFF', borderRadius: radius['2xl'], padding: 16,
+    borderWidth: 1, borderColor: '#EBE5DC', gap: 14,
+  },
+  vetTopRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  vetAvatarLight: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#F4EFE7', alignItems: 'center', justifyContent: 'center' },
+  vetAvatarDark: { width: 42, height: 42, borderRadius: 21, backgroundColor: '#1A1614', alignItems: 'center', justifyContent: 'center' },
+  vetTitle: { fontSize: 15, fontWeight: '700', color: '#1A1614' },
+  vetSub: { fontSize: 12.5, color: colors.gray[500], marginTop: 2 },
+  vetActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  vetMsgBtn: {
+    flex: 1, height: 40, borderRadius: 999,
+    backgroundColor: '#1A1614', flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'center', gap: 7,
+  },
+  vetMsgBtnText: { fontSize: 13.5, fontWeight: '600', color: '#FFFFFF' },
+  vetCallBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F4EFE7', alignItems: 'center', justifyContent: 'center' },
 })

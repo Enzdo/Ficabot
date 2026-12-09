@@ -34,7 +34,7 @@ export async function scheduleTestNotification(): Promise<boolean> {
 
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: '🐾 Ficabot — Test de notification',
+      title: '🐾 Ficana — Test de notification',
       body: 'Les notifications fonctionnent correctement sur votre appareil !',
       sound: true,
     },

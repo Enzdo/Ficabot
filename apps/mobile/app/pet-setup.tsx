@@ -184,8 +184,8 @@ export default function PetSetupScreen() {
     started.current = true
     ;(async () => {
       await pushBot([
-        `Bonjour${firstName ? ` ${firstName}` : ''} 👋`,
-        'Je suis Fica. On va créer le profil de votre compagnon ensemble — quelques questions, une minute maximum.',
+        `Bonjour${firstName ? ` ${firstName}` : ''}`,
+        'On va créer le profil de votre compagnon ensemble : quelques questions, une minute maximum.',
         'Pour commencer, qui partage votre quotidien ?',
       ])
       setStep('kind')
@@ -271,7 +271,7 @@ export default function PetSetupScreen() {
     pushUser(value === null ? 'Je ne sais pas' : `${value} kg`)
     await pushBot([
       'Dernière chose : où vivez-vous ?',
-      'Ça me permet d\'adapter les conseils à la météo du jour — canicule, gel, sol brûlant.',
+      'Ça me permet d\'adapter les conseils à la météo du jour : canicule, gel, sol brûlant.',
     ])
     setStep('city')
   }, [pushBot, pushUser])
@@ -348,7 +348,7 @@ export default function PetSetupScreen() {
       await pushBot(
         outcome.reason === 'denied'
           ? ['Pas de souci. Dans quelle ville vivez-vous ?']
-          : ['Je n\'arrive pas à vous localiser — ça arrive en intérieur.', 'Dans quelle ville vivez-vous ?']
+          : ['Je n\'arrive pas à vous localiser, ça arrive en intérieur.', 'Dans quelle ville vivez-vous ?']
       )
       return
     }
@@ -416,7 +416,7 @@ export default function PetSetupScreen() {
 
             {birthDate && (
               <Text style={s.revealNote}>
-                Âge approximatif — vous pourrez l'ajuster à tout moment dans sa fiche.
+                Âge approximatif, vous pourrez l'ajuster à tout moment dans sa fiche.
               </Text>
             )}
           </ScrollView>

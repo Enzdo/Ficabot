@@ -43,6 +43,9 @@ export default class User extends compose(BaseModel, AuthFinder) {
   @column()
   declare googleId: string | null
 
+  @column()
+  declare appleId: string | null
+
   /** Ville saisie à l'onboarding, pour les conseils liés à la météo. */
   @column()
   declare city: string | null

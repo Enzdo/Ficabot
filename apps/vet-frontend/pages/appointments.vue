@@ -212,10 +212,17 @@
                 <option value="dog">Chien</option>
                 <option value="cat">Chat</option>
                 <option value="rabbit">Lapin</option>
+                <option value="nac">NAC</option>
                 <option value="bird">Oiseau</option>
                 <option value="other">Autre</option>
               </select>
             </div>
+          </div>
+
+          <!-- Patient du cabinet (optionnel) -->
+          <div v-if="authStore.can('patients')">
+            <label class="label">Rattacher un patient du cabinet (optionnel)</label>
+            <PatientPicker @select="applyAppointmentPatient" />
           </div>
 
           <!-- Date & Time -->
@@ -513,6 +520,8 @@ const clients = ref<any[]>([])
 
 const newAppointment = ref({
   employeeId: '',
+  petId: null as number | null,
+  userId: null as number | null,
   clientName: '',
   clientPhone: '',
   clientEmail: '',
@@ -525,6 +534,19 @@ const newAppointment = ref({
   reason: '',
   notes: '',
 })
+
+const applyAppointmentPatient = (patient: any | null) => {
+  newAppointment.value.petId = patient?.id ?? null
+  newAppointment.value.userId = patient?.owner?.id ?? null
+  if (patient) {
+    newAppointment.value.petName = patient.name || ''
+    if (patient.species) newAppointment.value.petSpecies = patient.species
+    const ownerName = [patient.owner?.firstName, patient.owner?.lastName].filter(Boolean).join(' ')
+    if (ownerName) newAppointment.value.clientName = ownerName
+    if (patient.owner?.phone) newAppointment.value.clientPhone = patient.owner.phone
+    if (patient.owner?.email) newAppointment.value.clientEmail = patient.owner.email
+  }
+}
 
 const newEmployee = ref({
   firstName: '',

@@ -129,7 +129,9 @@ export async function enregistrer(
 
     const sequence = dernier ? Number(dernier.sequence) + 1 : 1
     const previousSignature = dernier ? String(dernier.signature) : GENESIS
-    const recordedAt = DateTime.now().toISO()!
+    // Toujours en UTC : un changement de fuseau horaire du serveur ne doit
+    // jamais invalider les signatures déjà posées.
+    const recordedAt = DateTime.utc().toISO()!
     const payload = canonicalise(data)
     const signature = signer(veterinarianId, sequence, type, payload, recordedAt, previousSignature)
 
@@ -157,39 +159,56 @@ export async function enregistrer(
  * depuis l'origine.
  */
 export async function ouvrirSiNecessaire(vet: Veterinarian): Promise<boolean> {
-  const existe = await db
-    .from('vet_accounting_events')
-    .where('veterinarian_id', vet.id)
-    .first()
+  return db.transaction(async (trx) => {
+    await trx.rawQuery('SELECT pg_advisory_xact_lock(?, ?)', [862_014, vet.id])
 
-  if (existe) return false
+    const existe = await trx
+      .from('vet_accounting_events')
+      .where('veterinarian_id', vet.id)
+      .first()
 
-  const [pieces] = await db
-    .from('vet_invoices')
-    .where('veterinarian_id', vet.id)
-    .whereNot('status', 'draft')
-    .count('* as total')
-    .sum('total as montant')
+    if (existe) return false
 
-  const [reglements] = await db
-    .from('vet_payments')
-    .where('veterinarian_id', vet.id)
-    .count('* as total')
-    .sum('amount as montant')
+    const [pieces] = await trx
+      .from('vet_invoices')
+      .where('veterinarian_id', vet.id)
+      .whereNot('status', 'draft')
+      .count('* as total')
+      .sum('total as montant')
 
-  await enregistrer(vet.id, 'opening', null, {
-    ouvertLe: DateTime.now().toISODate(),
-    piecesAnterieures: Number(pieces?.total ?? 0),
-    totalAnterieur: Number(pieces?.montant ?? 0),
-    reglementsAnterieurs: Number(reglements?.total ?? 0),
-    totalReglementsAnterieur: Number(reglements?.montant ?? 0),
-    // Dit en toutes lettres ce que la chaîne couvre, pour qui la relira.
-    portee:
-      'La chaîne garantit les événements enregistrés à partir de cette date. ' +
-      'Les pièces antérieures sont dénombrées ici, non chaînées.',
+    const [reglements] = await trx
+      .from('vet_payments')
+      .where('veterinarian_id', vet.id)
+      .count('* as total')
+      .sum('amount as montant')
+
+    const recordedAt = DateTime.utc().toISO()!
+    const payload = canonicalise({
+      ouvertLe: DateTime.utc().toISODate(),
+      piecesAnterieures: Number(pieces?.total ?? 0),
+      totalAnterieur: Number(pieces?.montant ?? 0),
+      reglementsAnterieurs: Number(reglements?.total ?? 0),
+      totalReglementsAnterieur: Number(reglements?.montant ?? 0),
+      // Dit en toutes lettres ce que la chaîne couvre, pour qui la relira.
+      portee:
+        'La chaîne garantit les événements enregistrés à partir de cette date. ' +
+        'Les pièces antérieures sont dénombrées ici, non chaînées.',
+    })
+    const signature = signer(vet.id, 1, 'opening', payload, recordedAt, GENESIS)
+
+    await trx.table('vet_accounting_events').insert({
+      veterinarian_id: vet.id,
+      sequence: 1,
+      type: 'opening',
+      reference: null,
+      payload,
+      previous_signature: GENESIS,
+      signature,
+      recorded_at: recordedAt,
+    })
+
+    return true
   })
-
-  return true
 }
 
 export interface Verification {
@@ -257,21 +276,36 @@ export async function verifier(veterinarianId: number): Promise<Verification> {
       }
     }
 
-    const recordedAt =
+    const recordedAtUtc =
+      ligne.recorded_at instanceof Date
+        ? DateTime.fromJSDate(ligne.recorded_at, { zone: 'utc' }).toISO()!
+        : String(ligne.recorded_at)
+    const recordedAtLocal =
       ligne.recorded_at instanceof Date
         ? DateTime.fromJSDate(ligne.recorded_at).toISO()!
         : String(ligne.recorded_at)
 
-    const recalculee = signer(
+    const recalculeeUtc = signer(
       Number(ligne.veterinarian_id),
       rang,
       ligne.type,
       ligne.payload,
-      recordedAt,
+      recordedAtUtc,
       ligne.previous_signature
     )
+    const recalculeeLocal =
+      recordedAtLocal !== recordedAtUtc
+        ? signer(
+            Number(ligne.veterinarian_id),
+            rang,
+            ligne.type,
+            ligne.payload,
+            recordedAtLocal,
+            ligne.previous_signature
+          )
+        : recalculeeUtc
 
-    if (recalculee !== ligne.signature) {
+    if (recalculeeUtc !== ligne.signature && recalculeeLocal !== ligne.signature) {
       return {
         evenements: lignes.length,
         premierRang: Number(lignes[0].sequence),

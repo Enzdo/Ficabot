@@ -3,9 +3,14 @@ import { DateTime } from 'luxon'
 import { readFile } from 'node:fs/promises'
 import { cuid } from '@adonisjs/core/helpers'
 import app from '@adonisjs/core/services/app'
-import Pet from '#models/pet'
+import logger from '@adonisjs/core/services/logger'
+import mail from '@adonisjs/mail/services/main'
 import MedicalRecord from '#models/medical_record'
-import VetDictation from '#models/vet_dictation'
+import UserNotification from '#models/user_notification'
+import UserVeterinarian from '#models/user_veterinarian'
+import VetChatMessage from '#models/vet_chat_message'
+import VetDictation, { type ConsultationMode } from '#models/vet_dictation'
+import VetMessageNotification from '#mails/vet_message_notification'
 import ConsultationService, { DICTATION_LANGUAGES } from '#services/consultation_service'
 import Veterinarian from '#models/veterinarian'
 import { listTemplatesFor } from '#services/report_template_resolver'
@@ -18,10 +23,18 @@ const normalizeToken = (raw: unknown): string | null => {
   return s && s !== 'null' && s !== 'undefined' ? s : null
 }
 
+const normalizeMode = (raw: unknown): ConsultationMode =>
+  raw === 'ambient' ? 'ambient' : 'dictation'
+
+const isTruthyConsent = (raw: unknown): boolean =>
+  raw === true || raw === 'true' || raw === '1' || raw === 1
+
 /** Forme unique envoyée au navigateur, que la dictée soit consultée seule ou en liste. */
 const serializeDictation = (dictation: VetDictation) => ({
   id: dictation.id,
   status: dictation.status,
+  mode: dictation.mode || 'dictation',
+  clientConsentAt: dictation.clientConsentAt?.toISO() ?? null,
   transcript: dictation.transcript,
   draft: dictation.draft,
   message: dictation.errorMessage,
@@ -88,6 +101,15 @@ export default class VetConsultationsController {
     const templateId = request.input('template')
     const instruction = request.input('instruction')
     const language = request.input('language', 'fr')
+    const mode = normalizeMode(request.input('mode'))
+    const clientConsent = isTruthyConsent(request.input('clientConsent'))
+
+    if (mode === 'ambient' && !clientConsent) {
+      return response.badRequest({
+        success: false,
+        message: "Le consentement du propriétaire est requis pour l'enregistrement en consultation directe.",
+      })
+    }
 
     const vet = auth.user as Veterinarian | null
     const pet = token && vet ? await findScopedPetByToken(vet.id, token) : null
@@ -99,7 +121,8 @@ export default class VetConsultationsController {
       const transcript = await service.transcribe(
         buffer,
         `consultation.${audio.extname || 'webm'}`,
-        language
+        language,
+        mode
       )
 
       if (!transcript) {
@@ -114,6 +137,7 @@ export default class VetConsultationsController {
         templateId,
         instruction,
         veterinarianId: (auth.user as Veterinarian | null)?.id,
+        mode,
       })
 
       return response.ok({
@@ -153,6 +177,15 @@ export default class VetConsultationsController {
     }
 
     const vet = auth.user as any
+    const mode = normalizeMode(request.input('mode'))
+    const clientConsent = isTruthyConsent(request.input('clientConsent'))
+
+    if (mode === 'ambient' && !clientConsent) {
+      return response.badRequest({
+        success: false,
+        message: "Le consentement du propriétaire est requis pour l'enregistrement en consultation directe.",
+      })
+    }
 
     // Sorti du dossier temporaire du parseur, que la fin de requête nettoie :
     // le traitement lui survit, le fichier doit donc lui survivre aussi.
@@ -165,6 +198,8 @@ export default class VetConsultationsController {
       veterinarianId: vet.id,
       status: 'pending',
       language: request.input('language', 'fr'),
+      mode,
+      clientConsentAt: mode === 'ambient' ? DateTime.now() : null,
       templateId: request.input('template') || null,
       instruction: request.input('instruction') || null,
       petToken: normalizeToken(request.input('token')),
@@ -258,7 +293,6 @@ export default class VetConsultationsController {
       })
     }
 
-    const vet = auth.user as any
     const vetName = vet
       ? [vet.firstName, vet.lastName].filter(Boolean).join(' ') || vet.email
       : null
@@ -275,6 +309,157 @@ export default class VetConsultationsController {
     return response.created({
       success: true,
       data: { id: record.id },
+    })
+  }
+
+  /**
+   * POST /vet/consultations/send-summary
+   * Envoie le résumé vulgarisé de la consultation au propriétaire :
+   * - Notification in-app Ficana s'il a un compte propriétaire lié,
+   * - Email avec la signature du cabinet si une adresse email est disponible.
+   */
+  async sendClientSummary({ request, response, auth }: HttpContext) {
+    const vet = auth.user as Veterinarian
+    const token = normalizeToken(request.input('token'))
+    const title = String(request.input('title') ?? '').trim() || 'Résumé de consultation'
+    const summary = String(request.input('summary') ?? '').trim()
+
+    if (!token) {
+      return response.badRequest({ success: false, message: 'Patient requis' })
+    }
+    if (!summary) {
+      return response.badRequest({ success: false, message: 'Le résumé est vide' })
+    }
+
+    const pet = await findScopedPetByToken(vet.id, token, (q) => {
+      q.preload('user').preload('externalClient')
+    })
+
+    if (!pet) {
+      return response.notFound({
+        success: false,
+        message: 'Patient non trouvé ou accès révoqué',
+      })
+    }
+
+    const appUser = (pet as any).user
+    const extClient = (pet as any).externalClient
+    const recipientEmail: string | null = appUser?.email || extClient?.email || null
+    const recipientName: string =
+      [appUser?.firstName, appUser?.lastName].filter(Boolean).join(' ') ||
+      [extClient?.firstName, extClient?.lastName].filter(Boolean).join(' ') ||
+      recipientEmail ||
+      'Propriétaire'
+
+    if (!appUser && !recipientEmail) {
+      return response.badRequest({
+        success: false,
+        message:
+          "Ce patient n'a ni compte Ficana ni adresse email renseignée pour recevoir le résumé.",
+      })
+    }
+
+    const sentVia: Array<'app' | 'dossier' | 'chat' | 'email'> = []
+    const praticien = [vet.firstName, vet.lastName].filter(Boolean).join(' ') || vet.email
+    const clinique = vet.clinicName || `Dr. ${praticien}`
+
+    // 1. Enregistrer le résumé directement dans le dossier médical de l'animal (visible immédiatement sur mobile)
+    try {
+      await MedicalRecord.create({
+        petId: pet.id,
+        type: 'visit',
+        title,
+        description: summary,
+        date: DateTime.now(),
+        vetName: clinique,
+      })
+      sentVia.push('dossier')
+    } catch (recordErr) {
+      logger.warn({ err: recordErr, petId: pet.id }, '[VetConsultations] Échec ajout dossier médical')
+    }
+
+    if (appUser?.id) {
+      await UserNotification.create({
+        userId: appUser.id,
+        type: 'consultation_summary',
+        title: `${title} - ${pet.name}`,
+        message: summary.slice(0, 500),
+        relatedEntityType: 'pet',
+        relatedEntityId: pet.id,
+        isRead: false,
+      })
+      sentVia.push('app')
+
+      // 2. Poster aussi dans le chat direct véto <-> propriétaire si une liaison acceptée existe
+      try {
+        const link = await UserVeterinarian.query()
+          .where('user_id', appUser.id)
+          .where('veterinarian_id', vet.id)
+          .where('status', 'accepted')
+          .first()
+
+        if (link) {
+          await VetChatMessage.create({
+            userVeterinarianId: link.id,
+            senderType: 'vet',
+            senderId: vet.id,
+            content: `${title} (${pet.name})\n\n${summary}`,
+            isRead: false,
+          })
+          link.updatedAt = DateTime.now() as any
+          await link.save()
+          sentVia.push('chat')
+        }
+      } catch (chatErr) {
+        logger.warn({ err: chatErr, petId: pet.id }, '[VetConsultations] Échec envoi résumé dans le chat')
+      }
+    }
+
+    if (recipientEmail) {
+      try {
+        const subject = `${title} — ${pet.name} (${clinique})`
+        const body = [
+          `Bonjour ${recipientName},`,
+          '',
+          `Voici le résumé de la consultation de ${pet.name} :`,
+          '',
+          summary,
+          '',
+          appUser
+            ? 'Retrouvez également ce suivi dans le carnet de santé sur votre application Ficana.'
+            : 'Téléchargez l’application Ficana pour retrouver le carnet de santé, les ordonnances et les rappels de soins de votre animal.',
+        ].join('\n')
+
+        await mail.send(
+          new VetMessageNotification(recipientEmail, subject, body, {
+            nom: clinique,
+            praticien,
+            email: vet.email,
+            adresse: [vet.address, vet.postalCode, vet.city].filter(Boolean).join(', ') || null,
+            telephone: vet.phone || null,
+          })
+        )
+        sentVia.push('email')
+      } catch (error) {
+        logger.error({ err: error, petId: pet.id }, 'Échec d’envoi email du résumé consultation')
+        if (sentVia.length === 0) {
+          return response.internalServerError({
+            success: false,
+            message: "L'email n'a pas pu être envoyé. Réessayez dans un instant.",
+          })
+        }
+      }
+    }
+
+    return response.ok({
+      success: true,
+      data: { sentVia, recipientName, recipientEmail },
+      message:
+        sentVia.includes('app') && sentVia.includes('email')
+          ? 'Résumé envoyé sur l’app Ficana et par email.'
+          : sentVia.includes('app')
+            ? 'Résumé envoyé sur l’app Ficana du propriétaire.'
+            : `Résumé envoyé par email à ${recipientEmail}.`,
     })
   }
 }

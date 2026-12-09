@@ -504,11 +504,11 @@ export default function PetDetailScreen() {
   const conditions = (Array.isArray(healthBook?.chronicConditions) ? healthBook!.chronicConditions : []) as ChronicConditionEntry[]
 
   const TABS: { key: Tab; label: string }[] = [
-    { key: 'info',    label: '📋 Info'    },
-    { key: 'carnet',  label: `🏥 Carnet${vaccines.length > 0 ? ` (${vaccines.length})` : ''}`  },
-    { key: 'suivi',   label: '📊 Suivi'   },
-    { key: 'medical', label: `💊 Dossier${medicalRecords.length > 0 ? ` (${medicalRecords.length})` : ''}` },
-    { key: 'ia',      label: '🤖 Analyse IA' },
+    { key: 'info',    label: 'Info'    },
+    { key: 'carnet',  label: `Carnet${vaccines.length > 0 ? ` (${vaccines.length})` : ''}`  },
+    { key: 'suivi',   label: 'Suivi'   },
+    { key: 'medical', label: `Dossier${medicalRecords.length > 0 ? ` (${medicalRecords.length})` : ''}` },
+    { key: 'ia',      label: 'Analyse' },
   ]
 
   return (
@@ -519,99 +519,102 @@ export default function PetDetailScreen() {
           <Ionicons name="chevron-back" size={22} color={colors.gray[700]} />
         </Pressable>
         <Text style={s.headerTitle} numberOfLines={1}>{pet.name}</Text>
-        <Pressable onPress={handleDelete} style={s.deleteBtn}>
-          <Ionicons name="trash-outline" size={20} color={colors.red} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Pressable
+            onPress={async () => {
+              Haptics.selectionAsync()
+              const res = await api.post<{ token: string; url?: string }>(`/pets/${id}/vet-access`)
+              if (res.success && res.data?.token) {
+                const shareUrl = res.data.url || `https://vet.ficana.fr/dossier/${res.data.token}`
+                const { Share } = await import('react-native')
+                await Share.share({
+                  message: `Carnet de santé de ${pet.name} (accès vétérinaire) : ${shareUrl}`,
+                  url: shareUrl,
+                })
+              } else {
+                router.push('/vet')
+              }
+            }}
+            style={s.backBtn}
+            accessibilityLabel="Partager au vétérinaire"
+          >
+            <Ionicons name="share-outline" size={20} color="#1A1614" />
+          </Pressable>
+          <Pressable onPress={handleDelete} style={s.deleteBtn}>
+            <Ionicons name="trash-outline" size={20} color={colors.red} />
+          </Pressable>
+        </View>
       </View>
 
-      {/* Hero card */}
-      <View style={[s.hero, shadow.sm]}>
+      {/* Hero sobre */}
+      <View style={s.hero}>
         <Pressable onPress={handlePickAvatar} style={s.heroAvatarWrap} disabled={uploadingAvatar}>
-          <View style={[s.heroAvatar, { backgroundColor: petBg(pet) }]}>
+          <View style={s.heroAvatar}>
             {pet.avatarUrl
               ? <Image source={{ uri: pet.avatarUrl }} style={s.heroAvatarImg} />
-              : <Text style={s.heroEmoji}>{petEmoji(pet)}</Text>
+              : <Text style={s.heroInitial}>{(pet.name?.[0] ?? 'A').toUpperCase()}</Text>
             }
           </View>
           <View style={s.avatarEditBadge}>
-            <Text style={{ fontSize: 10 }}>{uploadingAvatar ? '⏳' : '📷'}</Text>
+            <Ionicons name={uploadingAvatar ? 'hourglass-outline' : 'camera-outline'} size={11} color={colors.white} />
           </View>
         </Pressable>
         <View style={s.heroInfo}>
           <Text style={s.heroName}>{pet.name}</Text>
-          <Text style={s.heroBreed}>{petLabel(pet)}{pet.breed ? ` · ${pet.breed}` : ''}</Text>
-          <View style={s.heroBadges}>
-            {ageText && <Badge text={`🎂 ${ageText}`} bg={colors.beigeLight} color={colors.gray[700]} />}
-            {pet.weight && <Badge text={`⚖️ ${pet.weight} kg`} bg={colors.greenLight} color={colors.greenDark} />}
-            {healthBook?.isSterilized && <Badge text="✂️ Stérilisé(e)" bg={colors.blueLight} color={colors.blue} />}
-          </View>
+          <Text style={s.heroBreed}>
+            {[
+              pet.breed || petLabel(pet),
+              ageText,
+              pet.weight ? `${pet.weight} kg` : null,
+              healthBook?.isSterilized ? 'Stérilisé(e)' : null,
+            ].filter(Boolean).join(' · ')}
+          </Text>
         </View>
       </View>
 
-      {/* AI Pre-diagnosis CTA — premium gated */}
-      <Pressable
-        onPress={() => {
-          Haptics.selectionAsync()
-          if (aiUnlocked) {
-            router.push({ pathname: '/(tabs)/chat', params: { petId: id, preDiagnosis: '1' } })
-          } else {
-            router.push({ pathname: '/paywall', params: { feature: 'prediag' } })
-          }
-        }}
-        style={({ pressed }) => [s.aiCta, pressed && { opacity: 0.85 }]}
-      >
-        <View style={s.aiCtaIcon}>
-          <Text style={{ fontSize: 18 }}>{aiUnlocked ? '🤖' : '🔒'}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.aiCtaTitle}>Pré-diagnostic IA {!aiUnlocked && '· Premium'}</Text>
-          <Text style={s.aiCtaDesc}>
-            {aiUnlocked ? "Décrivez les symptômes à l'assistant" : 'Débloquez avec Premium'}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.green} />
-      </Pressable>
-
-      {/* Éducation — chiens uniquement. Tant qu'aucun plan n'existe, la carte
-          propose le bilan ; une fois le plan généré elle devient l'accès au
-          bilan et au plan, et ne repropose plus de tout recommencer. */}
-      {pet.species === 'dog' && (
+      {/* Actions rapides compactes */}
+      <View style={s.quickActionsRow}>
         <Pressable
           onPress={() => {
             Haptics.selectionAsync()
-            const assessmentId = trainingProgram?.assessmentId ?? lastAssessment?.id
-            if (assessmentId) {
-              router.push({
-                pathname: '/training/result/[id]',
-                params: { id: String(assessmentId) },
-              })
+            if (aiUnlocked) {
+              router.push({ pathname: '/(tabs)/chat', params: { petId: id, preDiagnosis: '1' } })
             } else {
-              router.push({
-                pathname: '/training/[petId]',
-                params: { petId: String(id), petName: pet.name },
-              })
+              router.push({ pathname: '/paywall', params: { feature: 'prediag' } })
             }
           }}
-          style={({ pressed }) => [s.trainingCta, pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [s.quickActionBtn, pressed && { opacity: 0.78 }]}
         >
-          <View style={s.trainingCtaIcon}>
-            <Text style={{ fontSize: 18 }}>{hasTraining ? '📗' : '🎓'}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.trainingCtaTitle}>
-              {hasTraining ? 'Mon bilan' : "Bilan d'éducation"}
-            </Text>
-            <Text style={s.trainingCtaDesc}>
-              {trainingProgram
-                ? `Note ${trainingScore}/100 · semaine ${trainingProgram.week}/${trainingProgram.totalWeeks} du plan`
-                : hasTraining
-                  ? `Note ${trainingScore}/100 · revoir le plan`
-                  : '36 questions, 6 notes et un plan sur 4 semaines'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.greenDark} />
+          <Ionicons name={aiUnlocked ? 'medkit-outline' : 'lock-closed-outline'} size={16} color="#1A1614" />
+          <Text style={s.quickActionText} numberOfLines={1}>Pré-diagnostic</Text>
         </Pressable>
-      )}
+
+        {pet.species === 'dog' && (
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync()
+              const assessmentId = trainingProgram?.assessmentId ?? lastAssessment?.id
+              if (assessmentId) {
+                router.push({
+                  pathname: '/training/result/[id]',
+                  params: { id: String(assessmentId) },
+                })
+              } else {
+                router.push({
+                  pathname: '/training/[petId]',
+                  params: { petId: String(id), petName: pet.name },
+                })
+              }
+            }}
+            style={({ pressed }) => [s.quickActionBtn, pressed && { opacity: 0.78 }]}
+          >
+            <Ionicons name="school-outline" size={16} color="#1A1614" />
+            <Text style={s.quickActionText} numberOfLines={1}>
+              {hasTraining ? `Éducation · ${trainingScore}/100` : "Bilan d'éducation"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
 
       {/* Tabs */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabsScroll} contentContainerStyle={s.tabs}>
@@ -632,7 +635,7 @@ export default function PetDetailScreen() {
           <>
             {/* Identification / Microchip */}
             <View style={s.sectionHeader}>
-              <Text style={s.sectionTitle}>🔖 Identification</Text>
+              <Text style={s.sectionTitle}>Identification</Text>
               <Pressable
                 onPress={() => {
                   setIdForm({
@@ -663,13 +666,13 @@ export default function PetDetailScreen() {
               {healthBook?.identificationNumber || healthBook?.passportNumber
                 ? <>
                     {healthBook.identificationNumber && <InfoRow label="N° puce / tatouage" value={healthBook.identificationNumber} />}
-                    {healthBook.identificationType && <InfoRow label="Type" value={healthBook.identificationType === 'microchip' ? '🔵 Puce électronique' : '🖊️ Tatouage'} />}
+                    {healthBook.identificationType && <InfoRow label="Type" value={healthBook.identificationType === 'microchip' ? 'Puce électronique' : 'Tatouage'} />}
                     {healthBook.identificationDate && <InfoRow label="Date d'identification" value={fmtDate(healthBook.identificationDate)} />}
                     {healthBook.chipVetName && <InfoRow label="Vétérinaire poseur" value={`Dr. ${healthBook.chipVetName}${healthBook.chipVetOrderNumber ? ` (N° ${healthBook.chipVetOrderNumber})` : ''}`} />}
                     {healthBook.passportNumber && <InfoRow label="N° passeport EU" value={healthBook.passportNumber} />}
                     {healthBook.passportIssueDate && <InfoRow label="Émis le" value={fmtDate(healthBook.passportIssueDate)} />}
                     {healthBook.passportVetName && <InfoRow label="Vétérinaire émetteur" value={`Dr. ${healthBook.passportVetName}${healthBook.passportVetOrderNumber ? ` (N° ${healthBook.passportVetOrderNumber})` : ''}`} />}
-                    {healthBook.sex && <InfoRow label="Sexe" value={healthBook.sex === 'male' ? '♂️ Mâle' : '♀️ Femelle'} />}
+                    {healthBook.sex && <InfoRow label="Sexe" value={healthBook.sex === 'male' ? 'Mâle' : 'Femelle'} />}
                     {healthBook.coatColor && <InfoRow label="Robe" value={`${healthBook.coatColor}${healthBook.coatPattern ? ` · ${healthBook.coatPattern}` : ''}`} />}
                     {healthBook.distinctiveMarks && <InfoRow label="Signes particuliers" value={healthBook.distinctiveMarks} last />}
                   </>
@@ -683,7 +686,7 @@ export default function PetDetailScreen() {
             {pet.species === 'dog' && (
               <>
                 <View style={s.sectionHeader}>
-                  <Text style={s.sectionTitle}>⚠️ Chien catégorisé</Text>
+                  <Text style={s.sectionTitle}>Chien catégorisé</Text>
                   <Pressable
                     onPress={() => {
                       setCatDogForm({
@@ -767,7 +770,7 @@ export default function PetDetailScreen() {
             {/* Rappels du calendrier vaccinal de l'espèce */}
             {vaccineAlerts.length > 0 && vaccineProfile && (
               <>
-                <SectionHeader title="🗓️ À prévoir" count={vaccineAlerts.length} />
+                <SectionHeader title="À prévoir" count={vaccineAlerts.length} />
                 {vaccineAlerts.map((alert) => {
                   const label = STATE_LABELS[alert.state]
                   const urgent = alert.state === 'rappel_du'
@@ -809,16 +812,16 @@ export default function PetDetailScreen() {
             )}
 
             {/* Vaccines */}
-            <SectionHeader title="💉 Vaccins" count={vaccines.length} onAdd={() => setShowVaccineModal(true)} />
+            <SectionHeader title="Vaccins" count={vaccines.length} onAdd={() => setShowVaccineModal(true)} />
             {hbLoading ? <MedicalRecordSkeleton /> : vaccines.length === 0 ? (
-              <EmptyState emoji="💉" title="Aucun vaccin" desc="Enregistrez les vaccinations de votre animal" compact />
+              <EmptyState emoji="" title="Aucun vaccin" desc="Enregistrez les vaccinations de votre animal" compact />
             ) : vaccines.map((v, i) => (
               <Card key={i}>
                 <View style={s.entryRow}>
-                  <View style={[s.entryIcon, { backgroundColor: colors.blueLight }]}><Text>💉</Text></View>
+                  <View style={[s.entryIcon, { backgroundColor: colors.blueLight }]}><Ionicons name="shield-checkmark-outline" size={18} color={colors.blue} /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.entryTitle}>{v.name}</Text>
-                    <Text style={s.entrySub}>📅 {fmtDate(v.date)}{v.nextDueDate ? `  ·  Rappel: ${fmtDate(v.nextDueDate)}` : ''}</Text>
+                    <Text style={s.entrySub}>{fmtDate(v.date)}{v.nextDueDate ? ` · Rappel : ${fmtDate(v.nextDueDate)}` : ''}</Text>
                     {v.vetName && <Text style={s.entryMeta}>Dr. {v.vetName}{v.manufacturer ? ` · ${v.manufacturer}` : ''}</Text>}
                   </View>
                   <Pressable onPress={() => confirmDeleteEntry('ce vaccin', () => removeVaccine(id, i))} style={s.deleteEntryBtn}>
@@ -829,22 +832,22 @@ export default function PetDetailScreen() {
             ))}
 
             {/* Allergies */}
-            <SectionHeader title="⚠️ Allergies" count={allergies.length} onAdd={() => setShowAllergyModal(true)} />
+            <SectionHeader title="Allergies" count={allergies.length} onAdd={() => setShowAllergyModal(true)} />
             {allergies.length === 0 ? (
-              <EmptyState emoji="⚠️" title="Aucune allergie connue" desc="" compact />
+              <EmptyState emoji="" title="Aucune allergie connue" desc="" compact />
             ) : allergies.map((a, i) => {
               const sev = SEVERITY_OPTIONS.find((s) => s.value === a.severity) ?? SEVERITY_OPTIONS[0]
               return (
                 <Card key={i}>
                   <View style={s.entryRow}>
-                    <View style={[s.entryIcon, { backgroundColor: sev.bg }]}><Text>⚠️</Text></View>
+                    <View style={[s.entryIcon, { backgroundColor: sev.bg }]}><Ionicons name="alert-circle-outline" size={18} color={sev.text} /></View>
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Text style={s.entryTitle}>{a.allergen}</Text>
                         <View style={[s.pill, { backgroundColor: sev.bg }]}><Text style={[s.pillText, { color: sev.text }]}>{sev.label}</Text></View>
                       </View>
                       {a.reaction && <Text style={s.entrySub}>{a.reaction}</Text>}
-                      {a.diagnosedAt && <Text style={s.entryMeta}>📅 {fmtDate(a.diagnosedAt)}</Text>}
+                      {a.diagnosedAt && <Text style={s.entryMeta}>{fmtDate(a.diagnosedAt)}</Text>}
                     </View>
                     <Pressable onPress={() => confirmDeleteEntry('cette allergie', () => removeAllergy(id, i))} style={s.deleteEntryBtn}>
                       <Ionicons name="trash-outline" size={15} color={colors.red} />
@@ -855,17 +858,17 @@ export default function PetDetailScreen() {
             })}
 
             {/* Chronic conditions */}
-            <SectionHeader title="🩺 Maladies chroniques" count={conditions.length} onAdd={() => setShowConditionModal(true)} />
+            <SectionHeader title="Maladies chroniques" count={conditions.length} onAdd={() => setShowConditionModal(true)} />
             {conditions.length === 0 ? (
-              <EmptyState emoji="🩺" title="Aucune maladie chronique" desc="" compact />
+              <EmptyState emoji="" title="Aucune maladie chronique" desc="" compact />
             ) : conditions.map((c, i) => (
               <Card key={i}>
                 <View style={s.entryRow}>
-                  <View style={[s.entryIcon, { backgroundColor: colors.orangeLight }]}><Text>🩺</Text></View>
+                  <View style={[s.entryIcon, { backgroundColor: colors.orangeLight }]}><Ionicons name="medkit-outline" size={18} color={colors.orange} /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.entryTitle}>{c.condition}</Text>
                     {c.treatedWith && <Text style={s.entrySub}>Traitement : {c.treatedWith}</Text>}
-                    {c.diagnosedAt && <Text style={s.entryMeta}>📅 Diagnostiqué le {fmtDate(c.diagnosedAt)}</Text>}
+                    {c.diagnosedAt && <Text style={s.entryMeta}>Diagnostiqué le {fmtDate(c.diagnosedAt)}</Text>}
                     {c.notes && <Text style={s.entryMeta}>{c.notes}</Text>}
                   </View>
                   <Pressable onPress={() => confirmDeleteEntry('cette condition', () => removeChronicCondition(id, i))} style={s.deleteEntryBtn}>
@@ -881,9 +884,9 @@ export default function PetDetailScreen() {
         {tab === 'suivi' && (
           <>
             {/* Weight */}
-            <SectionHeader title="⚖️ Poids" count={weightHistory.length} onAdd={() => setShowWeightModal(true)} />
+            <SectionHeader title="Poids" count={weightHistory.length} onAdd={() => setShowWeightModal(true)} />
             {weightHistory.length === 0 ? (
-              <EmptyState emoji="⚖️" title="Aucune mesure" desc="Suivez l'évolution du poids" compact />
+              <EmptyState emoji="" title="Aucune mesure" desc="Suivez l'évolution du poids" compact />
             ) : (
               <>
                 {weightHistory.length >= 2 && (
@@ -892,7 +895,7 @@ export default function PetDetailScreen() {
                 {weightHistory.slice(0, 5).map((entry) => (
                   <Card key={entry.id}>
                     <View style={s.entryRow}>
-                      <View style={[s.entryIcon, { backgroundColor: colors.greenLight }]}><Text>⚖️</Text></View>
+                      <View style={[s.entryIcon, { backgroundColor: colors.greenLight }]}><Ionicons name="scale-outline" size={18} color={colors.greenDark} /></View>
                       <View style={{ flex: 1 }}>
                         <Text style={s.entryTitle}>{entry.weight} kg</Text>
                         <Text style={s.entryMeta}>{fmtDate(entry.recordedAt)}</Text>
@@ -907,15 +910,15 @@ export default function PetDetailScreen() {
             )}
 
             {/* Symptoms */}
-            <SectionHeader title="🩺 Symptômes" count={symptomLogs.length} onAdd={() => setShowSymptomModal(true)} />
+            <SectionHeader title="Symptômes" count={symptomLogs.length} onAdd={() => setShowSymptomModal(true)} />
             {symptomLogs.length === 0 ? (
-              <EmptyState emoji="🩺" title="Aucun symptôme" desc="Notez les symptômes observés" compact />
+              <EmptyState emoji="" title="Aucun symptôme" desc="Notez les symptômes observés" compact />
             ) : symptomLogs.slice(0, 5).map((log) => {
               const sev = SEVERITY_OPTIONS.find((sv) => sv.value === log.severity) ?? SEVERITY_OPTIONS[0]
               return (
                 <Card key={log.id}>
                   <View style={s.entryRow}>
-                    <View style={[s.entryIcon, { backgroundColor: sev.bg }]}><Text>🩺</Text></View>
+                    <View style={[s.entryIcon, { backgroundColor: sev.bg }]}><Ionicons name="pulse-outline" size={18} color={sev.text} /></View>
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Text style={s.entryTitle}>{log.symptom}</Text>
@@ -932,15 +935,15 @@ export default function PetDetailScreen() {
             })}
 
             {/* Activities */}
-            <SectionHeader title="🏃 Activités" count={activities.length} onAdd={() => setShowActivityModal(true)} />
+            <SectionHeader title="Activités" count={activities.length} onAdd={() => setShowActivityModal(true)} />
             {activities.length === 0 ? (
-              <EmptyState emoji="🏃" title="Aucune activité" desc="Enregistrez promenades et jeux" compact />
+              <EmptyState emoji="" title="Aucune activité" desc="Enregistrez promenades et jeux" compact />
             ) : activities.slice(0, 5).map((act) => {
               const aType = ACTIVITY_TYPES.find((a) => a.value === act.type) ?? ACTIVITY_TYPES[0]
               return (
                 <Card key={act.id}>
                   <View style={s.entryRow}>
-                    <View style={[s.entryIcon, { backgroundColor: colors.greenLight }]}><Text style={{ fontSize: 20 }}>{aType.emoji}</Text></View>
+                    <View style={[s.entryIcon, { backgroundColor: colors.greenLight }]}><Ionicons name="walk-outline" size={18} color={colors.greenDark} /></View>
                     <View style={{ flex: 1 }}>
                       <Text style={s.entryTitle}>{aType.label} · {act.durationMinutes} min{act.distanceKm ? ` · ${act.distanceKm} km` : ''}</Text>
                       <Text style={s.entryMeta}>{fmtDate(act.startedAt)}</Text>
@@ -954,15 +957,15 @@ export default function PetDetailScreen() {
             })}
 
             {/* Feeding */}
-            <SectionHeader title="🍽️ Alimentation" count={feedingLogs.length} onAdd={() => setShowFeedingModal(true)} />
+            <SectionHeader title="Alimentation" count={feedingLogs.length} onAdd={() => setShowFeedingModal(true)} />
             {feedingLogs.length === 0 ? (
-              <EmptyState emoji="🍽️" title="Aucun repas enregistré" desc="Suivez l'alimentation de votre animal" compact />
+              <EmptyState emoji="" title="Aucun repas enregistré" desc="Suivez l'alimentation de votre animal" compact />
             ) : feedingLogs.slice(0, 5).map((log) => {
               const fType = FOOD_TYPES.find((f) => f.value === log.foodType) ?? FOOD_TYPES[0]
               return (
                 <Card key={log.id}>
                   <View style={s.entryRow}>
-                    <View style={[s.entryIcon, { backgroundColor: colors.beigeLight }]}><Text style={{ fontSize: 20 }}>{fType.emoji}</Text></View>
+                    <View style={[s.entryIcon, { backgroundColor: colors.beigeLight }]}><Ionicons name="restaurant-outline" size={18} color={colors.gray[700]} /></View>
                     <View style={{ flex: 1 }}>
                       <Text style={s.entryTitle}>{fType.label}{log.productName ? ` · ${log.productName}` : ''}{log.quantity ? ` · ${log.quantity}${log.unit ?? ''}` : ''}</Text>
                       <Text style={s.entryMeta}>{fmtDate(log.fedAt)}{log.brand ? ` · ${log.brand}` : ''}</Text>
@@ -993,11 +996,12 @@ export default function PetDetailScreen() {
             />
           ) : (
             <View style={s.aiLockedCard}>
-              <Text style={s.aiLockedEmoji}>👑</Text>
-              <Text style={s.aiLockedTitle}>Analyse IA Premium</Text>
+              <View style={[s.entryIcon, { backgroundColor: colors.orangeLight, width: 52, height: 52, borderRadius: 26, marginBottom: 12 }]}>
+                <Ionicons name="star-outline" size={24} color={colors.orange} />
+              </View>
+              <Text style={s.aiLockedTitle}>Analyse santé complète</Text>
               <Text style={s.aiLockedDesc}>
-                Obtenez une analyse complète du profil santé de votre animal par notre IA vétérinaire.
-                Réservé aux comptes Premium.
+                Obtenez une synthèse claire du profil santé de votre animal. Disponible avec Premium.
               </Text>
               <Pressable
                 onPress={() => router.push({ pathname: '/paywall', params: { feature: 'prediag' } })}
@@ -1314,13 +1318,13 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
     return (
       <View style={ai.loadingWrap}>
         <LinearGradient colors={['#2A3520', colors.dark]} style={ai.loadingIcon}>
-          <Text style={{ fontSize: 32 }}>🤖</Text>
+          <Ionicons name="pulse-outline" size={30} color={colors.green} />
         </LinearGradient>
         <Text style={ai.loadingTitle}>
-          {status === 'loading' ? 'Lancement de l\'analyse…' : 'Analyse en cours…'}
+          {status === 'loading' ? "Lancement de l'analyse…" : 'Analyse en cours…'}
         </Text>
         <Text style={ai.loadingDesc}>
-          Notre IA analyse le profil de votre animal{'\n'}Cela prend environ 2-3 minutes
+          Préparation de la synthèse santé de votre animal{'\n'}Cela prend environ 2 minutes
         </Text>
         <View style={ai.dots}>
           {[0, 1, 2].map((i) => <View key={i} style={[ai.dot, { opacity: 0.3 + i * 0.35 }]} />)}
@@ -1332,7 +1336,7 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
   if (status === 'rate_limited') {
     return (
       <View style={ai.loadingWrap}>
-        <View style={ai.errorIcon}><Text style={{ fontSize: 32 }}>⏳</Text></View>
+        <View style={ai.errorIcon}><Ionicons name="hourglass-outline" size={28} color={colors.orange} /></View>
         <Text style={ai.loadingTitle}>Limite atteinte</Text>
         <Text style={ai.loadingDesc}>{error}</Text>
       </View>
@@ -1342,7 +1346,7 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
   if (status === 'failed' || (!synthesis && status === 'completed')) {
     return (
       <View style={ai.loadingWrap}>
-        <View style={ai.errorIcon}><Text style={{ fontSize: 32 }}>⚠️</Text></View>
+        <View style={ai.errorIcon}><Ionicons name="alert-circle-outline" size={28} color={colors.red} /></View>
         <Text style={ai.loadingTitle}>Analyse échouée</Text>
         <Text style={ai.loadingDesc}>{error ?? 'Une erreur est survenue'}</Text>
         <Pressable onPress={onRetry} style={({ pressed }) => [ai.retryBtn, pressed && { opacity: 0.8 }]}>
@@ -1369,14 +1373,14 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
 
       {/* Summary */}
       <Card>
-        <Text style={s.sectionTitle}>📋 Résumé de l'analyse</Text>
+        <Text style={s.sectionTitle}>Résumé de l'analyse</Text>
         <Text style={ai.summaryText}>{synthesis.userFriendlySummary}</Text>
       </Card>
 
       {/* Urgent signs */}
       {synthesis.urgentSigns.length > 0 && (
         <Card>
-          <Text style={s.sectionTitle}>🚨 Signes à surveiller</Text>
+          <Text style={s.sectionTitle}>Signes à surveiller</Text>
           {synthesis.urgentSigns.map((sign, i) => (
             <View key={i} style={ai.listItem}>
               <View style={ai.bullet} />
@@ -1389,7 +1393,7 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
       {/* Hypotheses */}
       {synthesis.prioritizedHypotheses.length > 0 && (
         <Card>
-          <Text style={s.sectionTitle}>🔬 Hypothèses</Text>
+          <Text style={s.sectionTitle}>Hypothèses</Text>
           {synthesis.prioritizedHypotheses.map((h, i) => (
             <View key={i} style={[ai.hypothesisItem, i < synthesis.prioritizedHypotheses.length - 1 && ai.hypothesisBorder]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -1412,7 +1416,7 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
       {/* Recommendations */}
       {synthesis.generalRecommendations.length > 0 && (
         <Card>
-          <Text style={s.sectionTitle}>💡 Recommandations</Text>
+          <Text style={s.sectionTitle}>Recommandations</Text>
           {synthesis.generalRecommendations.map((rec, i) => (
             <View key={i} style={ai.listItem}>
               <View style={[ai.bullet, { backgroundColor: colors.green }]} />
@@ -1424,7 +1428,7 @@ const AiAnalysisTab = memo(function AiAnalysisTab({
 
       {/* Disclaimer + retry */}
       <View style={ai.disclaimer}>
-        <Text style={ai.disclaimerText}>⚕️ Cette analyse est indicative et ne remplace pas l'avis d'un vétérinaire.</Text>
+        <Text style={ai.disclaimerText}>Cette analyse est indicative et ne remplace pas l'avis d'un vétérinaire.</Text>
       </View>
 
       <Pressable onPress={onRetry} style={({ pressed }) => [ai.retryBtn, { marginHorizontal: 0 }, pressed && { opacity: 0.8 }]}>
@@ -1466,38 +1470,32 @@ const s = StyleSheet.create({
   headerTitle: { flex: 1, fontSize: 20, fontWeight: '800', color: colors.dark },
   deleteBtn:   { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.redLight },
 
-  hero:           { marginHorizontal: 16, marginBottom: 10, backgroundColor: colors.white, borderRadius: radius['2xl'], padding: 18, flexDirection: 'row', gap: 14, borderWidth: 1, borderColor: colors.gray[200] },
+  hero:           { marginHorizontal: 16, marginBottom: 14, paddingHorizontal: 4, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroAvatarWrap: { position: 'relative' },
-  heroAvatar:     { width: 72, height: 72, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  heroAvatarImg:  { width: 72, height: 72, borderRadius: radius.xl },
-  heroEmoji:      { fontSize: 40 },
-  avatarEditBadge:{ position: 'absolute', bottom: 0, right: 0, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.gray[200], alignItems: 'center', justifyContent: 'center' },
+  heroAvatar:     { width: 58, height: 58, borderRadius: 29, backgroundColor: '#F3EDE3', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  heroAvatarImg:  { width: 58, height: 58, borderRadius: 29 },
+  heroInitial:    { fontSize: 22, fontWeight: '700', color: '#1A1614' },
+  avatarEditBadge:{ position: 'absolute', bottom: -2, right: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: '#1A1614', borderWidth: 1.5, borderColor: '#FAF7F2', alignItems: 'center', justifyContent: 'center' },
   heroInfo:   { flex: 1, justifyContent: 'center' },
-  heroName:   { fontSize: 22, fontWeight: '800', color: colors.dark },
-  heroBreed:  { fontSize: 13, color: colors.gray[500], marginTop: 2 },
+  heroName:   { fontSize: 22, fontWeight: '800', color: '#1A1614', letterSpacing: -0.4 },
+  heroBreed:  { fontSize: 13.5, color: '#736C64', marginTop: 3, lineHeight: 19 },
   heroBadges: { flexDirection: 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' },
   heroBadge:  { paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.full },
   heroBadgeText: { fontSize: 11, fontWeight: '600' },
 
-  aiCta:     { marginHorizontal: 16, marginBottom: 10, backgroundColor: colors.dark, borderRadius: radius['2xl'], padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  aiCtaIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(126,177,63,0.15)', alignItems: 'center', justifyContent: 'center' },
-  aiCtaTitle: { fontSize: 14, fontWeight: '700', color: colors.white },
-  aiCtaDesc:  { fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 1 },
+  quickActionsRow: { flexDirection: 'row', gap: 8, marginHorizontal: 16, marginBottom: 14 },
+  quickActionBtn:  { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, height: 42, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#EBE5DC', paddingHorizontal: 12 },
+  quickActionText: { fontSize: 13, fontWeight: '600', color: '#1A1614' },
 
-  trainingCta:      { marginHorizontal: 16, marginBottom: 10, backgroundColor: colors.greenLight, borderRadius: radius['2xl'], padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: 'rgba(126,177,63,0.35)' },
-  trainingCtaIcon:  { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  trainingCtaTitle: { fontSize: 14, fontWeight: '700', color: colors.dark },
-  trainingCtaDesc:  { fontSize: 12, color: colors.gray[600], marginTop: 1 },
-
-  tabsScroll: { maxHeight: 46, marginBottom: 6 },
-  tabs:       { flexDirection: 'row', paddingHorizontal: 16, gap: 8, paddingVertical: 2 },
-  tab:        { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.xl, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200] },
-  tabActive:  { backgroundColor: colors.dark, borderColor: colors.dark },
-  tabText:    { fontSize: 12, fontWeight: '600', color: colors.gray[500] },
-  tabTextActive: { color: colors.white },
+  tabsScroll: { maxHeight: 42, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#ECE6DD' },
+  tabs:       { flexDirection: 'row', paddingHorizontal: 16, gap: 22 },
+  tab:        { paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabActive:  { borderBottomColor: '#1A1614' },
+  tabText:    { fontSize: 14, fontWeight: '600', color: '#9E968B' },
+  tabTextActive: { color: '#1A1614' },
 
   scroll:        { flex: 1, paddingHorizontal: 16 },
-  scrollContent: { gap: 10, paddingBottom: 40 },
+  scrollContent: { gap: 10, paddingBottom: 112 },
 
   sectionHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   sectionTitle:   { fontSize: 15, fontWeight: '700', color: colors.dark },

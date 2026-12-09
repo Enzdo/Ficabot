@@ -13,11 +13,11 @@ type Props = {
   description: string
 }
 
-const PERKS: { icon: string; label: string }[] = [
-  { icon: '♾️', label: 'Questions illimitées' },
-  { icon: '🔬', label: 'Pré-diagnostic IA' },
-  { icon: '📷', label: 'Scan du carnet santé' },
-  { icon: '⚡', label: 'Support prioritaire' },
+const PERKS: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string }[] = [
+  { icon: 'chatbubble-ellipses-outline', label: 'Questions illimitées' },
+  { icon: 'medkit-outline',              label: 'Pré-diagnostic guidé' },
+  { icon: 'scan-outline',                label: 'Scan du carnet santé' },
+  { icon: 'headset-outline',             label: 'Support prioritaire' },
 ]
 
 export function PremiumLockedScreen({ feature, title, description }: Props) {
@@ -37,14 +37,13 @@ export function PremiumLockedScreen({ feature, title, description }: Props) {
           <Ionicons name="lock-closed" size={42} color={colors.white} />
         </LinearGradient>
 
-        <Text style={s.crown}>👑</Text>
         <Text style={s.title}>{title}</Text>
         <Text style={s.description}>{description}</Text>
 
         <View style={s.perksCard}>
           {PERKS.map((p) => (
             <View key={p.label} style={s.perkRow}>
-              <Text style={s.perkIcon}>{p.icon}</Text>
+              <Ionicons name={p.icon} size={18} color={colors.greenDark} />
               <Text style={s.perkLabel}>{p.label}</Text>
               <Ionicons name="checkmark" size={18} color={colors.green} />
             </View>

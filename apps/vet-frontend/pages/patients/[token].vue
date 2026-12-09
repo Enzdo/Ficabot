@@ -37,11 +37,22 @@
               :alt="patient.name"
               class="w-full h-full object-cover"
             />
-            <span v-else class="text-5xl">{{ patient.species === 'dog' ? '🐕' : '🐱' }}</span>
+            <span v-else class="text-5xl">{{ patient.species === 'dog' ? '🐕' : patient.species === 'cat' ? '🐱' : '🐾' }}</span>
           </div>
-          <div class="flex-1">
-            <h1 class="page-title">{{ patient.name }}</h1>
-            <p class="page-subtitle">{{ patient.breed || getSpeciesLabel(patient.species) }}</p>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 class="page-title">{{ patient.name }}</h1>
+                <p class="page-subtitle">{{ patient.breed || getSpeciesLabel(patient.species) }}</p>
+              </div>
+              <button
+                type="button"
+                class="btn-secondary !py-1.5 !px-3 text-sm"
+                @click="openEditPatient"
+              >
+                Modifier la fiche
+              </button>
+            </div>
             
             <div class="flex flex-wrap gap-3 mt-4">
               <div class="flex items-center gap-2 text-sm text-surface-600">
@@ -499,6 +510,18 @@
                     Masquer
                   </button>
                   <button
+                    v-if="canPreviewFile(a.fileType)"
+                    type="button"
+                    title="Aperçu"
+                    class="p-2 text-surface-600 hover:bg-surface-200/70 rounded-lg"
+                    @click="openPreviewAttachment(a)"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                  </button>
+                  <button
                     type="button"
                     title="Télécharger"
                     class="p-2 text-primary-600 hover:bg-primary-50 rounded-lg"
@@ -805,6 +828,97 @@
             {{ noteLoading ? 'Ajout en cours...' : 'Ajouter la note' }}
           </button>
         </form>
+      </div>
+    </div>
+
+    <!-- Modale d'édition de la fiche patient -->
+    <div v-if="showEditPatient" class="modal-overlay">
+      <div class="modal-panel max-w-lg p-6">
+        <div class="flex items-center justify-between mb-5">
+          <h2 class="text-lg font-bold text-surface-900">Modifier la fiche patient</h2>
+          <button type="button" class="p-2 hover:bg-surface-100 rounded-lg" @click="showEditPatient = false">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form class="space-y-4" @submit.prevent="savePatientProfile">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="label">Nom *</label>
+              <input v-model="editPatientForm.name" type="text" class="input" required />
+            </div>
+            <div>
+              <label class="label">Espèce</label>
+              <select v-model="editPatientForm.species" class="input">
+                <option value="dog">Chien</option>
+                <option value="cat">Chat</option>
+                <option value="nac">NAC</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label class="label">Race</label>
+              <input v-model="editPatientForm.breed" type="text" class="input" placeholder="Ex: Golden Retriever" />
+            </div>
+            <div>
+              <label class="label">Poids (kg)</label>
+              <input v-model.number="editPatientForm.weight" type="number" step="0.1" min="0" class="input" />
+            </div>
+          </div>
+          <div>
+            <label class="label">Date de naissance</label>
+            <input v-model="editPatientForm.birthDate" type="date" class="input" />
+          </div>
+
+          <p v-if="editPatientError" class="workspace-error" role="alert">{{ editPatientError }}</p>
+
+          <div class="flex gap-3 pt-2">
+            <button type="button" class="btn-secondary flex-1" @click="showEditPatient = false">Annuler</button>
+            <button type="submit" class="btn-primary flex-1" :disabled="savingPatient">
+              {{ savingPatient ? 'Enregistrement…' : 'Enregistrer' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Aperçu visuel (Lightbox radio / image / PDF) -->
+    <div v-if="previewDoc" class="modal-overlay" @click.self="closePreviewAttachment">
+      <div class="modal-panel max-w-5xl w-full p-4 sm:p-6 flex flex-col max-h-[90vh]">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <div class="min-w-0">
+            <h3 class="font-semibold text-surface-900 truncate">{{ previewDoc.fileName }}</h3>
+            <p class="text-xs text-surface-500">{{ getCategoryLabel(previewDoc.category) }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" class="btn-secondary !py-1.5 !px-3 text-xs" @click="downloadAttachment(previewDoc.id, previewDoc.fileName)">
+              Télécharger
+            </button>
+            <button type="button" class="p-2 hover:bg-surface-100 rounded-lg" aria-label="Fermer l'aperçu" @click="closePreviewAttachment">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="flex-1 min-h-0 overflow-auto rounded-xl bg-surface-950/90 flex items-center justify-center p-2">
+          <div v-if="previewLoading" class="py-16 text-sm text-surface-300">Chargement de l'aperçu…</div>
+          <iframe
+            v-else-if="previewUrl && previewDoc.fileType === 'pdf'"
+            :src="previewUrl"
+            class="w-full h-[72vh] rounded-lg bg-white"
+            title="Aperçu PDF"
+          />
+          <img
+            v-else-if="previewUrl"
+            :src="previewUrl"
+            :alt="previewDoc.fileName"
+            class="max-h-[72vh] max-w-full object-contain rounded-lg"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -1307,6 +1421,101 @@ const deleteAttachment = async (id: number) => {
   }
 }
 
+// ---------- Aperçu visuel (radios / PDF) ----------
+const previewDoc = ref<any | null>(null)
+const previewUrl = ref<string | null>(null)
+const previewLoading = ref(false)
+
+const canPreviewFile = (fileType: string) =>
+  ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif'].includes((fileType || '').toLowerCase())
+
+const closePreviewAttachment = () => {
+  if (previewUrl.value) {
+    URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = null
+  }
+  previewDoc.value = null
+}
+
+const openPreviewAttachment = async (attachment: any) => {
+  closePreviewAttachment()
+  previewDoc.value = attachment
+  previewLoading.value = true
+  try {
+    const authStore = useVetAuthStore()
+    const config = useRuntimeConfig()
+    const baseUrl = config.public.apiBase || 'http://localhost:3333'
+    const res = await fetch(`${baseUrl}/vet/attachments/${attachment.id}/download`, {
+      headers: { Authorization: `Bearer ${authStore.token}` },
+    })
+    if (!res.ok) {
+      useToasts().push("Impossible d'afficher l'aperçu du document.")
+      closePreviewAttachment()
+      return
+    }
+    const blob = await res.blob()
+    previewUrl.value = URL.createObjectURL(blob)
+  } catch {
+    useToasts().push("Erreur de connexion lors de l'aperçu.")
+    closePreviewAttachment()
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
+})
+
+// ---------- Édition de la fiche patient ----------
+const showEditPatient = ref(false)
+const savingPatient = ref(false)
+const editPatientError = ref('')
+const editPatientForm = ref({
+  name: '',
+  species: 'dog',
+  breed: '',
+  weight: null as number | null,
+  birthDate: '',
+})
+
+const openEditPatient = () => {
+  if (!patient.value) return
+  editPatientForm.value = {
+    name: patient.value.name || '',
+    species: patient.value.species || 'dog',
+    breed: patient.value.breed || '',
+    weight: patient.value.weight != null ? Number(patient.value.weight) : null,
+    birthDate: patient.value.birthDate ? String(patient.value.birthDate).slice(0, 10) : '',
+  }
+  editPatientError.value = ''
+  showEditPatient.value = true
+}
+
+const savePatientProfile = async () => {
+  savingPatient.value = true
+  editPatientError.value = ''
+  const response = await api.put<any>(
+    `/vet/patients/${route.params.token}`,
+    {
+      name: editPatientForm.value.name.trim(),
+      species: editPatientForm.value.species,
+      breed: editPatientForm.value.breed.trim() || null,
+      weight: editPatientForm.value.weight,
+      birthDate: editPatientForm.value.birthDate || null,
+    },
+    { silent: true }
+  )
+  savingPatient.value = false
+  if (response.success) {
+    showEditPatient.value = false
+    useToasts().push('Fiche patient mise à jour.', 'success')
+    await loadPatient()
+  } else {
+    editPatientError.value = response.message || "La fiche n'a pas pu être enregistrée."
+  }
+}
+
 const getFileTypeIcon = (type: string) => {
   const icons: Record<string, string> = { pdf: '📄', jpg: '🖼️', jpeg: '🖼️', png: '🖼️', gif: '🖼️', webp: '🖼️', doc: '📝', docx: '📝' }
   return icons[type] || '📎'
@@ -1324,22 +1533,41 @@ const formatFileSize = (bytes: number) => {
   return (bytes / (1024 * 1024)).toFixed(1) + ' Mo'
 }
 
+const escapeCertHtml = (v: unknown) =>
+  String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
 const generateVaccinationCertificate = () => {
   const vaccines = healthBookData.value.vaccines || []
   if (vaccines.length === 0) return
 
   const vaccineRows = vaccines.map((v: any) => `
     <tr>
-      <td style="padding:8px;border-bottom:1px solid #eee">${v.name}</td>
-      <td style="padding:8px;border-bottom:1px solid #eee">${v.date || '-'}</td>
-      <td style="padding:8px;border-bottom:1px solid #eee">${v.nextDate || '-'}</td>
-      <td style="padding:8px;border-bottom:1px solid #eee">${v.batch || '-'}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee">${escapeCertHtml(v.name)}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee">${escapeCertHtml(v.date || '-')}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee">${escapeCertHtml(v.nextDate || '-')}</td>
+      <td style="padding:8px;border-bottom:1px solid #eee">${escapeCertHtml(v.batch || '-')}</td>
     </tr>
   `).join('')
 
   const printWindow = window.open('', '_blank')
-  if (!printWindow) return
-  printWindow.document.write(`<html><head><title>Carnet de vaccination - ${patient.value.name}</title>
+  if (!printWindow) {
+    useToasts().push('Autorisez les fenêtres pop-up pour imprimer le certificat.')
+    return
+  }
+  const speciesText =
+    patient.value.species === 'dog'
+      ? 'Chien'
+      : patient.value.species === 'cat'
+        ? 'Chat'
+        : patient.value.species === 'nac'
+          ? 'NAC'
+          : patient.value.species || 'Animal'
+  printWindow.document.write(`<html><head><title>Carnet de vaccination - ${escapeCertHtml(patient.value.name)}</title>
 <style>
   body{font-family:system-ui,sans-serif;padding:40px;color:#333;max-width:800px;margin:0 auto}
   table{width:100%;border-collapse:collapse;margin-top:16px}
@@ -1355,9 +1583,9 @@ const generateVaccinationCertificate = () => {
     <p style="color:#666;margin:8px 0 0">Document vétérinaire officiel</p>
   </div>
   <div class="pet-info">
-    <div><strong>Nom de l'animal</strong>${patient.value.name}</div>
-    <div><strong>Espèce</strong>${patient.value.species === 'dog' ? 'Chien' : patient.value.species === 'cat' ? 'Chat' : patient.value.species}</div>
-    <div><strong>Race</strong>${patient.value.breed || 'Non renseignee'}</div>
+    <div><strong>Nom de l'animal</strong>${escapeCertHtml(patient.value.name)}</div>
+    <div><strong>Espèce</strong>${escapeCertHtml(speciesText)}</div>
+    <div><strong>Race</strong>${escapeCertHtml(patient.value.breed || 'Non renseignée')}</div>
     <div><strong>Date de naissance</strong>${patient.value.birthDate ? formatDate(patient.value.birthDate) : 'Non renseignee'}</div>
   </div>
   <h2 style="font-size:16px;margin-bottom:8px">Historique vaccinal</h2>

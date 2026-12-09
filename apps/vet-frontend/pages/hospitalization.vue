@@ -157,6 +157,7 @@
               <select v-model="newForm.petSpecies" class="input" required>
                 <option value="dog">Chien</option>
                 <option value="cat">Chat</option>
+                <option value="nac">NAC</option>
                 <option value="rabbit">Lapin</option>
                 <option value="bird">Oiseau</option>
                 <option value="other">Autre</option>
@@ -429,14 +430,26 @@ const clientLabel = (c: any) =>
   [c.firstName, c.lastName].filter(Boolean).join(' ') || c.email || 'Client sans nom'
 
 const loadClients = async () => {
-  const response = await api.get<any>('/vet/clients')
-  if (!response.success || !response.data) return
+  const [clientsRes, patientsRes] = await Promise.all([
+    api.get<any>('/vet/clients', { silent: true }),
+    api.get<any[]>('/vet/patients', { silent: true }),
+  ])
+  if (!clientsRes.success || !clientsRes.data) return
 
-  const linked = (response.data.clients || []).map((link: any) => ({
+  const allPets = patientsRes.success && Array.isArray(patientsRes.data) ? patientsRes.data : []
+  const linked = (clientsRes.data.clients || []).map((link: any) => ({
     ...link.user,
     kind: 'app',
   }))
-  const external = (response.data.external || []).map((c: any) => ({ ...c, kind: 'external', pets: [] }))
+  const external = (clientsRes.data.external || []).map((c: any) => ({
+    ...c,
+    kind: 'external',
+    pets: allPets.filter(
+      (p: any) =>
+        p.externalClientId === c.id ||
+        (p.owner?.email && c.email && p.owner.email.toLowerCase() === c.email.toLowerCase())
+    ),
+  }))
   clients.value = [...linked, ...external]
 }
 

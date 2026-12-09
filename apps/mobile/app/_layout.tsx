@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useAuthStore } from '@/stores/auth'
 import { requestNotificationPermission } from '@/services/notifications'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { DevPanel } from '@/components/DevPanel'
 import { trace } from '@/services/crashLog'
 
 SplashScreen.preventAutoHideAsync()
@@ -39,6 +40,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <RouteTrail />
         <Stack screenOptions={{ headerShown: false }} />
+        <DevPanel />
         <StatusBar style="auto" />
       </SafeAreaProvider>
     </ErrorBoundary>

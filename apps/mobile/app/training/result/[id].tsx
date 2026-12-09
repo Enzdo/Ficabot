@@ -183,13 +183,13 @@ export default function TrainingResultScreen() {
         <View style={s.tagsRow}>
           <View style={[s.tag, { backgroundColor: colors.greenLight }]}>
             <Text style={[s.tagText, { color: colors.greenDark }]}>
-              💪 Point fort : {AXIS_META[current.strongest]?.label ?? '—'}
+              Point fort : {AXIS_META[current.strongest]?.label ?? '-'}
             </Text>
           </View>
           {current.weakest?.slice(0, 2).map((axis) => (
             <View key={axis} style={[s.tag, { backgroundColor: colors.orangeLight }]}>
               <Text style={[s.tagText, { color: colors.orange }]}>
-                🎯 À travailler : {AXIS_META[axis]?.label ?? '—'}
+                À travailler : {AXIS_META[axis]?.label ?? '-'}
               </Text>
             </View>
           ))}
@@ -198,7 +198,9 @@ export default function TrainingResultScreen() {
         {/* ── Plan ────────────────────────────────────────────────────────── */}
         {!plan ? (
           <View style={[s.planCta, shadow.sm]}>
-            <Text style={s.planCtaEmoji}>{planUnlocked ? '📋' : '🔒'}</Text>
+            <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.greenLight, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name={planUnlocked ? 'document-text-outline' : 'lock-closed-outline'} size={22} color={colors.greenDark} />
+            </View>
             <Text style={s.planCtaTitle}>
               Votre plan d'éducation sur 4 semaines
             </Text>
@@ -237,7 +239,7 @@ export default function TrainingResultScreen() {
               {!!plan.breedInsight && (
                 <View style={s.breedBox}>
                   <Text style={s.breedTitle}>
-                    🧬 {current.petBreed ? current.petBreed : 'Spécificités de race'}
+                    {current.petBreed ? current.petBreed : 'Spécificités de race'}
                   </Text>
                   <Text style={s.breedText}>{plan.breedInsight}</Text>
                 </View>
@@ -304,7 +306,7 @@ export default function TrainingResultScreen() {
                           <Text style={s.exerciseTitle}>
                             {AXIS_META[ex.axis]?.emoji ?? '•'} {ex.title}
                           </Text>
-                          {!!ex.duration && <Text style={s.exerciseDuration}>⏱ {ex.duration}</Text>}
+                          {!!ex.duration && <Text style={s.exerciseDuration}>{ex.duration}</Text>}
                           {ex.steps.map((stepText, j) => (
                             <View key={j} style={s.stepRow}>
                               <Text style={s.stepNum}>{j + 1}</Text>
@@ -313,7 +315,7 @@ export default function TrainingResultScreen() {
                           ))}
                           {!!ex.tip && (
                             <View style={s.tipBox}>
-                              <Text style={s.tipText}>💡 {ex.tip}</Text>
+                              <Text style={s.tipText}>Conseil : {ex.tip}</Text>
                             </View>
                           )}
                         </View>
@@ -321,7 +323,7 @@ export default function TrainingResultScreen() {
 
                       {!!week.successCriteria && (
                         <View style={s.successBox}>
-                          <Text style={s.successLabel}>✅ Passez à la suite quand</Text>
+                          <Text style={s.successLabel}>Passez à la suite quand</Text>
                           <Text style={s.successText}>{week.successCriteria}</Text>
                         </View>
                       )}
@@ -351,7 +353,7 @@ export default function TrainingResultScreen() {
                 <Card style={{ gap: 10, borderColor: colors.orange + '40' }}>
                   {plan.mistakesToAvoid.map((item, i) => (
                     <View key={i} style={s.bulletRow}>
-                      <Text style={[s.bulletDot, { color: colors.orange }]}>⚠️</Text>
+                      <Ionicons name="alert-circle-outline" size={16} color={colors.orange} style={{ marginTop: 2 }} />
                       <Text style={s.bulletText}>{item}</Text>
                     </View>
                   ))}
@@ -361,7 +363,7 @@ export default function TrainingResultScreen() {
 
             {!!plan.whenToSeePro && (
               <View style={s.proBox}>
-                <Text style={s.proTitle}>👨‍🏫 Quand consulter un éducateur</Text>
+                <Text style={s.proTitle}>Quand consulter un éducateur</Text>
                 <Text style={s.proText}>{plan.whenToSeePro}</Text>
               </View>
             )}

@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons'
 import * as Haptics from 'expo-haptics'
 import { api } from '@/services/api'
 import { usePetsStore } from '@/stores/pets'
+import { useVetStore } from '@/stores/vet'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { DateInput } from '@/components/ui/DateInput'
@@ -17,19 +18,23 @@ import type { Pet, VetAppointment, Reminder } from '@/types'
 
 const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string }> = {
   scheduled: { label: 'Programmé',  bg: colors.greenLight,  text: colors.greenDark },
-  completed: { label: 'Terminé',    bg: colors.gray[100],   text: colors.gray[600]  },
-  cancelled: { label: 'Annulé',     bg: colors.redLight,    text: colors.red        },
+  pending:   { label: 'En attente', bg: colors.orangeLight, text: colors.orange    },
+  confirmed: { label: 'Confirmé',   bg: colors.greenLight,  text: colors.greenDark },
+  completed: { label: 'Terminé',    bg: colors.gray[100],   text: colors.gray[600] },
+  cancelled: { label: 'Annulé',     bg: colors.redLight,    text: colors.red       },
 }
 
 export default function AppointmentsScreen() {
   const { pets, fetchPets } = usePetsStore()
+  const { links: vetLinks, fetchAll: fetchVets } = useVetStore()
+  const acceptedVets = useMemo(() => vetLinks.filter((l) => l.status === 'accepted'), [vetLinks])
   const [tab, setTab] = useState<'rdv' | 'rappels'>('rdv')
   const [appointments, setAppointments] = useState<VetAppointment[]>([])
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [loading, setLoading] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [showReminderModal, setShowReminderModal] = useState(false)
-  const [form, setForm] = useState({ petId: '', title: '', appointmentDate: '', vetName: '', notes: '' })
+  const [form, setForm] = useState({ petId: '', veterinarianId: '', title: '', appointmentDate: '', vetName: '', notes: '' })
   const [reminderForm, setReminderForm] = useState({ title: '', description: '', dueDate: '', petId: '' })
   const [saving, setSaving] = useState(false)
   const [apptError, setApptError] = useState<string | null>(null)
@@ -48,18 +53,31 @@ export default function AppointmentsScreen() {
     if (r.success && r.data) setReminders(r.data)
   }, [])
 
-  useEffect(() => { fetchAppointments(); fetchReminders(); fetchPets() }, [fetchAppointments, fetchReminders, fetchPets])
+  useEffect(() => { fetchAppointments(); fetchReminders(); fetchPets(); fetchVets() }, [fetchAppointments, fetchReminders, fetchPets, fetchVets])
 
   const handleCreate = async () => {
     if (!form.petId || !form.title || !form.appointmentDate) { Alert.alert('Champs requis', 'Animal, motif et date sont obligatoires'); return }
     setSaving(true)
-    const r = await api.post<VetAppointment>('/appointments', form)
+    const payload: Record<string, unknown> = {
+      petId: Number(form.petId),
+      title: form.title,
+      appointmentDate: form.appointmentDate,
+      vetName: form.vetName || undefined,
+      notes: form.notes || undefined,
+    }
+    if (form.veterinarianId) {
+      payload.veterinarianId = Number(form.veterinarianId)
+    }
+    const r = await api.post<VetAppointment>('/appointments', payload)
     setSaving(false)
     if (r.success && r.data) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
       setAppointments((prev) => [r.data!, ...prev])
       setShowModal(false)
-      setForm({ petId: '', title: '', appointmentDate: '', vetName: '', notes: '' })
+      setForm({ petId: '', veterinarianId: '', title: '', appointmentDate: '', vetName: '', notes: '' })
+      if (form.veterinarianId) {
+        Alert.alert('Demande envoyée', 'Votre demande de rendez-vous a été transmise à votre vétérinaire.')
+      }
     } else Alert.alert('Erreur', r.message ?? 'Erreur lors de la création')
   }
 
@@ -117,18 +135,22 @@ export default function AppointmentsScreen() {
 
       <View style={styles.tabRow}>
         <Pressable onPress={() => { Haptics.selectionAsync(); setTab('rdv') }} style={[styles.tabPill, tab === 'rdv' && styles.tabPillActive]}>
-          <Text style={[styles.tabPillText, tab === 'rdv' && styles.tabPillTextActive]}>📅 Rendez-vous</Text>
+          <Ionicons name="calendar-outline" size={15} color={tab === 'rdv' ? colors.white : colors.gray[500]} />
+          <Text style={[styles.tabPillText, tab === 'rdv' && styles.tabPillTextActive]}>Rendez-vous</Text>
         </Pressable>
         <Pressable onPress={() => { Haptics.selectionAsync(); setTab('rappels') }} style={[styles.tabPill, tab === 'rappels' && styles.tabPillActive]}>
+          <Ionicons name="notifications-outline" size={15} color={tab === 'rappels' ? colors.white : colors.gray[500]} />
           <Text style={[styles.tabPillText, tab === 'rappels' && styles.tabPillTextActive]}>
-            🔔 Rappels{pendingReminders.length > 0 ? ` (${pendingReminders.length})` : ''}
+            Rappels{pendingReminders.length > 0 ? ` (${pendingReminders.length})` : ''}
           </Text>
         </Pressable>
       </View>
 
       {loading && appointments.length === 0 && reminders.length === 0 ? <LoadingSpinner /> : apptError ? (
         <View style={styles.empty}>
-          <View style={styles.emptyIconWrap}><Text style={styles.emptyEmoji}>⚠️</Text></View>
+          <View style={styles.emptyIconSoft}>
+            <Ionicons name="alert-circle-outline" size={34} color={colors.red} />
+          </View>
           <Text style={styles.emptyTitle}>Impossible de charger</Text>
           <Text style={styles.emptyDesc}>{apptError}</Text>
           <Pressable onPress={() => { fetchAppointments(); fetchReminders() }} style={styles.retryBtn}>
@@ -167,9 +189,9 @@ export default function AppointmentsScreen() {
 
               {appointments.length === 0 && (
                 <View style={styles.empty}>
-                  <LinearGradient colors={['#2A3520', colors.dark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.emptyIconWrap}>
-                    <Text style={styles.emptyEmoji}>📅</Text>
-                  </LinearGradient>
+                  <View style={styles.emptyIconWrap}>
+                    <Ionicons name="calendar-outline" size={30} color="#1A1614" />
+                  </View>
                   <Text style={styles.emptyTitle}>Aucun rendez-vous</Text>
                   <Text style={styles.emptyDesc}>Planifiez vos consultations vétérinaires et ne manquez plus aucun suivi</Text>
                 </View>
@@ -209,9 +231,9 @@ export default function AppointmentsScreen() {
 
               {reminders.length === 0 && (
                 <View style={styles.empty}>
-                  <LinearGradient colors={['#2A3520', colors.dark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.emptyIconWrap}>
-                    <Text style={styles.emptyEmoji}>🔔</Text>
-                  </LinearGradient>
+                  <View style={styles.emptyIconWrap}>
+                    <Ionicons name="notifications-outline" size={30} color="#1A1614" />
+                  </View>
                   <Text style={styles.emptyTitle}>Aucun rappel</Text>
                   <Text style={styles.emptyDesc}>Créez des rappels pour les vaccins, traitements et soins de vos animaux</Text>
                 </View>
@@ -290,6 +312,34 @@ export default function AppointmentsScreen() {
               </View>
             )}
           </View>
+          {acceptedVets.length > 0 && (
+            <View>
+              <Text style={styles.fieldLabel}>Demander à mon vétérinaire</Text>
+              <View style={styles.petPicker}>
+                <Pressable
+                  onPress={() => setForm((f) => ({ ...f, veterinarianId: '' }))}
+                  style={[styles.petOpt, !form.veterinarianId && styles.petOptActive]}
+                >
+                  <Text style={[styles.petOptLabel, !form.veterinarianId && styles.petOptLabelActive]}>Rappel perso</Text>
+                </Pressable>
+                {acceptedVets.map((link) => {
+                  const vet = link.veterinarian
+                  const label = vet.clinicName || `Dr. ${[vet.firstName, vet.lastName].filter(Boolean).join(' ')}`
+                  const active = form.veterinarianId === String(vet.id)
+                  return (
+                    <Pressable
+                      key={link.id}
+                      onPress={() => setForm((f) => ({ ...f, veterinarianId: String(vet.id), vetName: label }))}
+                      style={[styles.petOpt, active && styles.petOptActive]}
+                    >
+                      <Ionicons name="medkit-outline" size={14} color={active ? colors.greenDark : colors.gray[500]} />
+                      <Text style={[styles.petOptLabel, active && styles.petOptLabelActive]} numberOfLines={1}>{label}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+          )}
           <Input label="Motif *" value={form.title} onChangeText={(v) => setForm((f) => ({ ...f, title: v }))} placeholder="Ex: Vaccination annuelle" />
           <DateInput label="Date et heure *" value={form.appointmentDate} onChange={(v) => setForm((f) => ({ ...f, appointmentDate: v }))} mode="datetime" minimumDate={new Date()} />
           <Input label="Vétérinaire" value={form.vetName} onChangeText={(v) => setForm((f) => ({ ...f, vetName: v }))} placeholder="Dr. Leblanc" autoCapitalize="words" />
@@ -313,9 +363,9 @@ const ReminderCard = memo(function ReminderCard({ reminder, pets, onComplete, on
           <Text style={[remStyles.title, reminder.isCompleted && remStyles.titleDone]}>{reminder.title}</Text>
           {reminder.description && <Text style={remStyles.desc}>{reminder.description}</Text>}
           <Text style={[remStyles.date, isOverdue && !reminder.isCompleted && { color: colors.red }]}>
-            📅 {new Date(reminder.dueDate).toLocaleDateString('fr-FR')}
-            {pet ? `  ·  ${petEmoji(pet)} ${pet.name}` : ''}
-            {isOverdue && !reminder.isCompleted ? '  ·  En retard' : ''}
+            {new Date(reminder.dueDate).toLocaleDateString('fr-FR')}
+            {pet ? ` · ${pet.name}` : ''}
+            {isOverdue && !reminder.isCompleted ? ' · En retard' : ''}
           </Text>
         </View>
         <View style={remStyles.actions}>
@@ -369,10 +419,10 @@ const ApptCard = memo(function ApptCard({ appt, pets }: { appt: VetAppointment; 
               <Text style={[apptStyles.badgeText, { color: cfg.text }]}>{cfg.label}</Text>
             </View>
           </View>
-          {pet && <Text style={apptStyles.pet}>{petEmoji(pet)} {pet.name}</Text>}
+          {pet && <Text style={apptStyles.pet}>{pet.name}</Text>}
           <Text style={apptStyles.time}>
-            🕐 {isToday ? `Aujourd'hui à ${timeLabel}` : isTomorrow ? `Demain à ${timeLabel}` : timeLabel}
-            {appt.vetName ? `  ·  ${appt.vetName}` : ''}
+            {isToday ? `Aujourd'hui à ${timeLabel}` : isTomorrow ? `Demain à ${timeLabel}` : timeLabel}
+            {appt.vetName ? ` · ${appt.vetName}` : ''}
           </Text>
         </View>
       </View>
@@ -401,13 +451,13 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, color: colors.gray[400], marginTop: 2 },
 
   tabRow:          { flexDirection: 'row', paddingHorizontal: 20, gap: 8, marginBottom: 8 },
-  tabPill:         { flex: 1, paddingVertical: 10, borderRadius: radius.xl, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200], alignItems: 'center' },
+  tabPill:         { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: radius.xl, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200] },
   tabPillActive:   { backgroundColor: colors.dark, borderColor: colors.dark },
   tabPillText:     { fontSize: 13, fontWeight: '700', color: colors.gray[500] },
   tabPillTextActive: { color: colors.white },
 
   scroll:  { flex: 1, paddingHorizontal: 20 },
-  content: { paddingTop: 8, paddingBottom: 100, gap: 20 },
+  content: { paddingTop: 8, paddingBottom: 120, gap: 20 },
 
   sectionLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   sectionDot:      { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.green },
@@ -416,14 +466,14 @@ const styles = StyleSheet.create({
   pastList:        { opacity: 0.6 },
 
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 20 },
-  emptyIconWrap: { width: 100, height: 100, borderRadius: 50, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-  emptyEmoji:    { fontSize: 52 },
+  emptyIconWrap: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#F4EFE7', alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  emptyIconSoft: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.redLight, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   emptyTitle:    { fontSize: 20, fontWeight: '800', color: colors.dark, textAlign: 'center' },
   emptyDesc:     { fontSize: 14, color: colors.gray[500], textAlign: 'center', marginTop: 8, lineHeight: 20 },
   retryBtn:      { marginTop: 16, backgroundColor: colors.green, paddingHorizontal: 24, paddingVertical: 12, borderRadius: radius.full },
   retryBtnText:  { fontSize: 14, fontWeight: '700', color: colors.white },
 
-  fab: { position: 'absolute', right: 20, bottom: 24, width: 58, height: 58, borderRadius: 29, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  fab: { position: 'absolute', right: 20, bottom: 98, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
 
   fieldLabel:   { fontSize: 13, fontWeight: '600', color: colors.gray[600], marginLeft: 2, marginBottom: 8 },
   noPetsNotice: { backgroundColor: colors.orangeLight, borderRadius: radius.xl, padding: 14, borderWidth: 1, borderColor: colors.orange },

@@ -203,13 +203,13 @@ export default function ExpensesScreen() {
         {/* Expense list */}
         {expensesError && expenses.length === 0 ? (
           <View style={s.emptyBox}>
-            <Text style={s.emptyEmoji}>⚠️</Text>
+            <Ionicons name="alert-circle-outline" size={32} color={colors.red} />
             <Text style={s.emptyTitle}>Impossible de charger</Text>
             <Text style={s.emptyDesc}>{expensesError}</Text>
           </View>
         ) : filtered.length === 0 ? (
           <View style={s.emptyBox}>
-            <Text style={s.emptyEmoji}>💰</Text>
+            <Ionicons name="wallet-outline" size={32} color="#8E877D" />
             <Text style={s.emptyTitle}>Aucune dépense</Text>
             <Text style={s.emptyDesc}>Appuyez sur + pour enregistrer une dépense</Text>
           </View>

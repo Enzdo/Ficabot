@@ -365,16 +365,73 @@ const parseTime = (timeStr: string): number => {
   return h + m / 60
 }
 
+/**
+ * Calcule le rang de colonne (col / total) pour les rendez-vous qui se
+ * chevauchent sur une même journée afin qu'aucun ne soit masqué derrière un autre.
+ */
+const overlapLayoutById = computed(() => {
+  const byDay = new Map<string, Appointment[]>()
+  for (const apt of appointments.value) {
+    const key = String(apt.date || '').slice(0, 10)
+    const list = byDay.get(key) ?? []
+    list.push(apt)
+    byDay.set(key, list)
+  }
+
+  const layout = new Map<number, { col: number; total: number }>()
+  for (const dayList of byDay.values()) {
+    const sorted = [...dayList].sort((a, b) => parseTime(a.startTime) - parseTime(b.startTime))
+    // Groupes connexes de chevauchements
+    let group: Appointment[] = []
+    let groupEnd = -1
+
+    const flushGroup = () => {
+      if (group.length === 0) return
+      const colEnds: number[] = []
+      const placed: Array<{ id: number; col: number }> = []
+      for (const item of group) {
+        const s = parseTime(item.startTime)
+        const e = s + Math.max(item.duration || 30, 15) / 60
+        let col = colEnds.findIndex((end) => end <= s + 0.001)
+        if (col === -1) {
+          col = colEnds.length
+          colEnds.push(e)
+        } else {
+          colEnds[col] = e
+        }
+        placed.push({ id: item.id, col })
+      }
+      const total = Math.max(colEnds.length, 1)
+      for (const p of placed) layout.set(p.id, { col: p.col, total })
+      group = []
+      groupEnd = -1
+    }
+
+    for (const apt of sorted) {
+      const s = parseTime(apt.startTime)
+      const e = s + Math.max(apt.duration || 30, 15) / 60
+      if (group.length > 0 && s >= groupEnd - 0.001) flushGroup()
+      group.push(apt)
+      groupEnd = Math.max(groupEnd, e)
+    }
+    flushGroup()
+  }
+  return layout
+})
+
 const getAppointmentStyle = (apt: Appointment, dayIndex: number) => {
   const time = parseTime(apt.startTime)
   const top = (time - gridBounds.value.start) * 60
   const height = Math.max((apt.duration / 60) * 60, 18)
   const colFraction = 1 / 7
+  const slot = overlapLayoutById.value.get(apt.id) ?? { col: 0, total: 1 }
+  const subWidth = colFraction / slot.total
+  const subLeft = dayIndex * colFraction + slot.col * subWidth
 
   return {
     top: `${top}px`,
-    left: `calc(60px + (100% - 60px) * ${dayIndex * colFraction} + 2px)`,
-    width: `calc((100% - 60px) * ${colFraction} - 4px)`,
+    left: `calc(60px + (100% - 60px) * ${subLeft} + 2px)`,
+    width: `calc((100% - 60px) * ${subWidth} - 4px)`,
     height: `${height}px`,
   }
 }
@@ -383,10 +440,13 @@ const getDayAppointmentStyle = (apt: Appointment) => {
   const time = parseTime(apt.startTime)
   const top = (time - gridBounds.value.start) * 60
   const height = Math.max((apt.duration / 60) * 60, 24)
+  const slot = overlapLayoutById.value.get(apt.id) ?? { col: 0, total: 1 }
+  const widthPct = 100 / slot.total
+  const leftPct = slot.col * widthPct
   return {
     top: `${top}px`,
-    left: '64px',
-    right: '4px',
+    left: `calc(64px + (100% - 68px) * ${leftPct / 100})`,
+    width: `calc((100% - 68px) * ${widthPct / 100} - 4px)`,
     height: `${height}px`,
   }
 }
@@ -498,7 +558,10 @@ const loadAppointments = async () => {
   loading.value = true
   loadError.value = ''
   try {
-    const response = await api.get<Appointment[]>('/vet/appointments')
+    const start = weekDays.value[0]?.dateStr
+    const end = weekDays.value[6]?.dateStr
+    const query = start && end ? `?startDate=${start}&endDate=${end}` : ''
+    const response = await api.get<Appointment[]>(`/vet/appointments${query}`)
     if (response.success && response.data) {
       appointments.value = response.data.map(item => ({ ...item, ...normalizeVetAppointment(item), employeeName: (item as any).employeeName || [(item as any).employee?.firstName, (item as any).employee?.lastName].filter(Boolean).join(' ') }))
     } else { loadError.value = 'Impossible de charger les rendez-vous.' }
@@ -508,6 +571,13 @@ const loadAppointments = async () => {
     loading.value = false
   }
 }
+
+watch(
+  () => weekDays.value[0]?.dateStr,
+  (next, prev) => {
+    if (next && prev && next !== prev) loadAppointments()
+  }
+)
 
 let timeInterval: ReturnType<typeof setInterval> | null = null
 

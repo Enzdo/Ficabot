@@ -2,10 +2,21 @@
   <div class="h-[calc(100vh-8rem)]">
     <div class="flex h-full bg-white rounded-2xl shadow-sm overflow-hidden">
       <!-- Conversations list -->
-      <div class="w-80 border-r border-surface-200 flex flex-col">
-        <div class="p-4 border-b border-surface-100">
-          <h2 class="font-semibold text-surface-900">Messages</h2>
-          <p class="text-sm text-surface-500">{{ conversations.length }} conversation(s)</p>
+      <div
+        class="w-full md:w-80 border-r border-surface-200 flex-col"
+        :class="selectedConversation ? 'hidden md:flex' : 'flex'"
+      >
+        <div class="p-4 border-b border-surface-100 space-y-2">
+          <div>
+            <h2 class="font-semibold text-surface-900">Messages</h2>
+            <p class="text-sm text-surface-500">{{ conversations.length }} conversation(s)</p>
+          </div>
+          <input
+            v-model="chatSearch"
+            type="search"
+            placeholder="Rechercher un client…"
+            class="input !py-1.5 text-sm"
+          />
         </div>
         
         <div class="flex-1 overflow-y-auto">
@@ -13,18 +24,18 @@
             Chargement...
           </div>
           
-          <div v-else-if="conversations.length === 0" class="p-4 text-center text-surface-400">
+          <div v-else-if="filteredConversations.length === 0" class="p-4 text-center text-surface-400">
             <div class="w-12 h-12 bg-surface-100 rounded-full flex items-center justify-center mx-auto mb-3">
               <svg class="w-6 h-6 text-surface-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
               </svg>
             </div>
-            <p class="text-sm">Aucune conversation</p>
-            <p class="text-xs mt-1">Les clients liés pourront vous contacter ici</p>
+            <p class="text-sm">{{ chatSearch ? 'Aucun résultat' : 'Aucune conversation' }}</p>
+            <p v-if="!chatSearch" class="text-xs mt-1">Les clients liés pourront vous contacter ici</p>
           </div>
           
           <button
-            v-for="conv in conversations"
+            v-for="conv in filteredConversations"
             :key="conv.id"
             @click="selectConversation(conv)"
             :class="[
@@ -61,10 +72,23 @@
       </div>
 
       <!-- Chat area -->
-      <div class="flex-1 flex flex-col">
+      <div
+        class="flex-1 flex-col"
+        :class="selectedConversation ? 'flex' : 'hidden md:flex'"
+      >
         <template v-if="selectedConversation">
           <!-- Chat header -->
           <div class="p-4 border-b border-surface-200 flex items-center gap-3">
+            <button
+              type="button"
+              class="md:hidden p-2 -ml-2 text-surface-500 hover:bg-surface-100 rounded-lg"
+              aria-label="Retour aux conversations"
+              @click="selectedConversation = null"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
             <div class="w-10 h-10 bg-surface-200 rounded-full flex items-center justify-center">
               <span class="text-surface-600 font-medium text-sm">
                 {{ selectedConversation.user.firstName?.[0] || '?' }}{{ selectedConversation.user.lastName?.[0] || '' }}
@@ -89,31 +113,36 @@
               <p class="text-sm mt-1">Commencez la conversation !</p>
             </div>
 
-            <div
-              v-for="message in messages"
-              :key="message.id"
-              :class="[
-                'flex',
-                message.senderType === 'vet' ? 'justify-end' : 'justify-start'
-              ]"
-            >
+            <template v-for="(message, idx) in messages" :key="message.id">
+              <div v-if="shouldShowDaySeparator(idx)" class="flex justify-center my-2">
+                <span class="px-3 py-0.5 rounded-full bg-surface-100 text-[11px] font-medium text-surface-500">
+                  {{ formatDaySeparator(message.createdAt) }}
+                </span>
+              </div>
               <div
                 :class="[
-                  'max-w-[70%] rounded-2xl px-4 py-2',
-                  message.senderType === 'vet' 
-                    ? 'bg-primary-600 text-white rounded-br-md' 
-                    : 'bg-surface-100 text-surface-900 rounded-bl-md'
+                  'flex',
+                  message.senderType === 'vet' ? 'justify-end' : 'justify-start'
                 ]"
               >
-                <p class="whitespace-pre-wrap">{{ message.content }}</p>
-                <p :class="[
-                  'text-xs mt-1',
-                  message.senderType === 'vet' ? 'text-primary-200' : 'text-surface-400'
-                ]">
-                  {{ formatMessageTime(message.createdAt) }}
-                </p>
+                <div
+                  :class="[
+                    'max-w-[75%] rounded-2xl px-4 py-2',
+                    message.senderType === 'vet' 
+                      ? 'bg-primary-600 text-white rounded-br-md' 
+                      : 'bg-surface-100 text-surface-900 rounded-bl-md'
+                  ]"
+                >
+                  <p class="whitespace-pre-wrap">{{ message.content }}</p>
+                  <p :class="[
+                    'text-xs mt-1',
+                    message.senderType === 'vet' ? 'text-primary-200' : 'text-surface-400'
+                  ]">
+                    {{ formatMessageTime(message.createdAt) }}
+                  </p>
+                </div>
               </div>
-            </div>
+            </template>
           </div>
 
           <!-- Input -->
@@ -173,6 +202,37 @@ const messages = ref<any[]>([])
 const newMessage = ref('')
 const sendError = ref('')
 const messagesContainer = ref<HTMLElement | null>(null)
+const chatSearch = ref('')
+
+const filteredConversations = computed(() => {
+  const q = chatSearch.value.trim().toLowerCase()
+  if (!q) return conversations.value
+  return conversations.value.filter((c) =>
+    `${c.user?.firstName || ''} ${c.user?.lastName || ''} ${c.lastMessage?.content || ''}`
+      .toLowerCase()
+      .includes(q)
+  )
+})
+
+const dayKey = (iso: string) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+
+const shouldShowDaySeparator = (index: number) => {
+  if (index === 0) return true
+  return dayKey(messages.value[index]?.createdAt) !== dayKey(messages.value[index - 1]?.createdAt)
+}
+
+const formatDaySeparator = (iso: string) =>
+  iso
+    ? new Date(iso).toLocaleDateString('fr-FR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+      })
+    : ''
 
 let pollInterval: any = null
 

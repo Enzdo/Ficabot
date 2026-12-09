@@ -353,6 +353,17 @@
                       </span>
                     </div>
 
+                    <!-- Provenance des outils du cabinet consultés -->
+                    <div v-if="message.consultations && message.consultations.length" class="mt-1.5 flex flex-wrap gap-1">
+                      <span
+                        v-for="(c, idx) in message.consultations"
+                        :key="`${message.key}-tool-${idx}`"
+                        class="inline-flex items-center rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                      >
+                        Consulté : {{ c.outil.replace(/_/g, ' ') }}
+                      </span>
+                    </div>
+
                     <!-- Préparations de l'assistant : correction de fiche ou
                          message à envoyer. Il ne fait jamais l'acte lui-même —
                          il prépare, le praticien relit et valide. -->
@@ -657,6 +668,25 @@
             </div>
 
             <div class="flex items-end gap-2">
+              <!-- Joindre un bilan PDF ou un cliché radio directement dans la discussion -->
+              <label
+                class="h-[45px] w-[45px] shrink-0 rounded-lg border border-surface-200 text-surface-500 hover:border-primary-400 hover:text-primary-700 dark:border-surface-700 dark:text-surface-400 flex items-center justify-center cursor-pointer transition-colors"
+                :class="sending || uploadingDoc ? 'opacity-50 pointer-events-none' : ''"
+                title="Joindre et analyser un document (PDF, radio, photo)"
+              >
+                <span v-if="uploadingDoc" class="animate-spin w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full" />
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                </svg>
+                <input
+                  type="file"
+                  class="hidden"
+                  accept="image/*,.pdf"
+                  :disabled="sending || uploadingDoc"
+                  @change="attachDocumentToChat"
+                />
+              </label>
+
               <textarea
                 ref="composerEl"
                 v-model="question"
@@ -1196,6 +1226,7 @@ const deliver = async (message: ThreadMessage) => {
         answer ||
         "L'assistant n'a renvoyé aucune réponse. Reformulez votre question, ou réessayez dans un instant.",
       sources: Array.isArray(data.answer?.sources) ? data.answer.sources : [],
+      consultations: Array.isArray(data.answer?.consultations) ? data.answer.consultations : [],
       // Rendues réactives : la carte suit son propre état (en cours, appliquée,
       // écartée) sans repasser par le serveur.
       propositions: (Array.isArray(data.answer?.propositions) ? data.answer.propositions : []).map(
@@ -1755,6 +1786,80 @@ const formatRelative = (iso: string | null) => {
   if (diff < 604_800_000) return `il y a ${Math.floor(diff / 86_400_000)} jours`
 
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+const uploadingDoc = ref(false)
+
+/**
+ * Permet de déposer un bilan PDF ou un cliché radio directement dans la
+ * discussion : le document est enregistré puis analysé, et sa synthèse est
+ * injectée comme question pour en discuter aussitôt avec l'assistant.
+ */
+const attachDocumentToChat = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  uploadingDoc.value = true
+  actionError.value = ''
+  try {
+    const isImage = file.type.startsWith('image/')
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('category', isImage ? 'xray' : 'lab_result')
+    if (activePetName.value) formData.append('petName', activePetName.value)
+
+    const config = useRuntimeConfig()
+    const uploadRes = await fetch(`${config.public.apiBase}/vet/attachments`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${authStore.token}` },
+      body: formData,
+    })
+    const uploadData = await uploadRes.json().catch(() => null)
+    if (!uploadRes.ok || !uploadData?.success || !uploadData.data?.id) {
+      actionError.value = uploadData?.message || "Le document n'a pas pu être envoyé."
+      return
+    }
+
+    const analyzeRes = await api.post<any>(
+      `/vet/attachments/${uploadData.data.id}/analyze`,
+      {},
+      { silent: true }
+    )
+    if (!analyzeRes.success || !analyzeRes.data?.analysisResult) {
+      actionError.value =
+        analyzeRes.message || "Le document a été enregistré, mais son analyse IA a échoué."
+      return
+    }
+
+    const analysis = analyzeRes.data.analysisResult
+    const paramsText = (analysis.parameters || [])
+      .slice(0, 25)
+      .map(
+        (p: any) =>
+          `- ${p.name} : ${p.value}${p.referenceRange ? ` (normes ${p.referenceRange})` : ''} [${p.status}]`
+      )
+      .join('\n')
+
+    const prompt = [
+      `J'ai importé le document « ${file.name} » (${analysis.title || 'document clinique'}).`,
+      `Synthèse extraite : ${analysis.summary}`,
+      paramsText ? `Paramètres :\n${paramsText}` : '',
+      analysis.attentionPoints?.length
+        ? `Points d'attention : ${analysis.attentionPoints.join(' ; ')}`
+        : '',
+      'Peux-tu me donner ton avis clinique structuré et les points à vérifier ?',
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+
+    await send(prompt)
+  } catch {
+    actionError.value = "Erreur de connexion lors de l'analyse du document."
+  } finally {
+    uploadingDoc.value = false
+    input.value = ''
+  }
 }
 
 const detachPatient = async () => {

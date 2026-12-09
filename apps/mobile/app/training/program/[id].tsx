@@ -256,7 +256,7 @@ export default function TrainingProgramScreen() {
                 )
               })}
               <Text style={s.legend}>
-                Le maximum théorique suppose tous les exercices tous les jours — personne
+                Le maximum théorique suppose tous les exercices tous les jours, personne
                 ne l'atteint, c'est un repère, pas un objectif.
               </Text>
             </Card>

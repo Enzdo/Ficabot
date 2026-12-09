@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Ficabot",
+    "name": "Ficana",
     "slug": "ficabot-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "ficabot",
+    "scheme": "ficana",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -14,8 +14,12 @@
       "backgroundColor": "#1A1614"
     },
     "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.ficabot.mobile"
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
+      "bundleIdentifier": "com.ficabot.mobile",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -53,18 +57,26 @@
         }
       ],
       "expo-secure-store",
+      "expo-apple-authentication",
+      "expo-web-browser",
       "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "color": "#7EB13F"
+        }
+      ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Ficabot accède à vos photos pour définir la photo de votre animal."
+          "photosPermission": "Ficana accède à vos photos pour définir la photo de votre animal."
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Ficabot utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
-          "locationWhenInUsePermission": "Ficabot utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
+          "locationAlwaysAndWhenInUsePermission": "Ficana utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
+          "locationWhenInUsePermission": "Ficana utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }

@@ -1,11 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ActivityIndicator, Animated, FlatList, KeyboardAvoidingView,
+  ActivityIndicator, Animated, FlatList, Image, KeyboardAvoidingView,
   Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { useChatStore } from '@/stores/chat'
 import { usePetsStore } from '@/stores/pets'
@@ -13,45 +12,9 @@ import { useAuthStore } from '@/stores/auth'
 import { PremiumLockedScreen } from '@/components/PremiumLockedScreen'
 import { ConversationSkeleton } from '@/components/ui/Skeleton'
 import { MarkdownText } from '@/components/ui/MarkdownText'
-import { colors, radius, shadow } from '@/constants/theme'
+import { colors } from '@/constants/theme'
 import { PAYWALL_VISIBLE } from '@/constants/features'
-import { petBg, petEmoji } from '@/constants/pets'
 import type { ChatMessage } from '@/types'
-
-const PulsingAvatar = memo(function PulsingAvatar() {
-  const scale = useRef(new Animated.Value(1)).current
-  const opacity = useRef(new Animated.Value(0.6)).current
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.parallel([
-        Animated.sequence([
-          Animated.timing(scale,   { toValue: 1.18, duration: 1400, useNativeDriver: true }),
-          Animated.timing(scale,   { toValue: 1,    duration: 1400, useNativeDriver: true }),
-        ]),
-        Animated.sequence([
-          Animated.timing(opacity, { toValue: 0.15, duration: 1400, useNativeDriver: true }),
-          Animated.timing(opacity, { toValue: 0.6,  duration: 1400, useNativeDriver: true }),
-        ]),
-      ])
-    ).start()
-  }, [])
-
-  return (
-    <View style={welcomeStyles.avatarContainer}>
-      <Animated.View style={[welcomeStyles.pulseRing, { transform: [{ scale }], opacity }]} />
-      <LinearGradient
-        colors={['#2A3520', colors.dark]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={welcomeStyles.avatar}
-      >
-        <Text style={welcomeStyles.avatarEmoji}>🌿</Text>
-      </LinearGradient>
-      <View style={welcomeStyles.onlineDot} />
-    </View>
-  )
-})
 
 const TypingIndicator = memo(function TypingIndicator() {
   const dot0 = useRef(new Animated.Value(0)).current
@@ -63,10 +26,10 @@ const TypingIndicator = memo(function TypingIndicator() {
     const animations = dots.map((dot, i) =>
       Animated.loop(
         Animated.sequence([
-          Animated.delay(i * 200),
-          Animated.timing(dot, { toValue: -6, duration: 350, useNativeDriver: true }),
-          Animated.timing(dot, { toValue: 0,  duration: 350, useNativeDriver: true }),
-          Animated.delay(400),
+          Animated.delay(i * 180),
+          Animated.timing(dot, { toValue: -5, duration: 300, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0,  duration: 300, useNativeDriver: true }),
+          Animated.delay(380),
         ])
       )
     )
@@ -86,13 +49,23 @@ const TypingIndicator = memo(function TypingIndicator() {
 export default function ChatScreen() {
   const isPremium = useAuthStore((s) => !!s.user?.isPremium)
   if (PAYWALL_VISIBLE && !isPremium) {
-    return <PremiumLockedScreen feature="chat" title="Assistant IA Premium" description="Discutez avec un assistant vétérinaire IA spécialisé en santé animale, 24h/24." />
+    return (
+      <PremiumLockedScreen
+        feature="chat"
+        title="Assistant Ficana"
+        description="Posez vos questions sur la santé, l'alimentation et le suivi de vos animaux, à tout moment."
+      />
+    )
   }
   return <ChatScreenInner />
 }
 
 function ChatScreenInner() {
-  const { conversations, currentConversationId, messages, loading, streaming, fetchConversations, createConversation, selectConversation, sendMessage, selectedPetId } = useChatStore()
+  const insets = useSafeAreaInsets()
+  const {
+    conversations, currentConversationId, messages, loading, streaming,
+    fetchConversations, createConversation, selectConversation, sendMessage, selectedPetId,
+  } = useChatStore()
   const { pets, fetchPets } = usePetsStore()
   const selectedPet = pets.find((p) => String(p.id) === String(selectedPetId))
   const isNacChat = selectedPet?.species === 'nac'
@@ -101,7 +74,6 @@ function ChatScreenInner() {
   const flatListRef = useRef<FlatList>(null)
 
   useEffect(() => { fetchConversations(); fetchPets() }, [fetchConversations, fetchPets])
-
   useEffect(() => { isInitialLoad.current = true }, [currentConversationId])
 
   const isInitialLoad = useRef(true)
@@ -133,13 +105,7 @@ function ChatScreenInner() {
     const isUser = item.role === 'user'
     return (
       <View style={[msgStyles.row, isUser ? msgStyles.rowUser : msgStyles.rowBot]}>
-        {!isUser && (
-          <LinearGradient colors={['#2A3520', colors.dark]} style={msgStyles.botAvatar}>
-            <Text style={msgStyles.botEmoji}>🌿</Text>
-          </LinearGradient>
-        )}
         <View style={[msgStyles.bubble, isUser ? msgStyles.bubbleUser : msgStyles.bubbleBot]}>
-          {!isUser && <View style={msgStyles.botAccent} />}
           {isUser ? (
             <Text style={[msgStyles.text, msgStyles.textUser]}>{item.message}</Text>
           ) : (
@@ -155,52 +121,56 @@ function ChatScreenInner() {
     )
   }, [])
 
+  const activeConvTitle = currentConversationId
+    ? conversations.find((c) => c.id === currentConversationId)?.title ?? 'Conversation'
+    : null
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* Header gradient */}
-      <LinearGradient colors={['#1A1614', '#1E2214']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.header}>
-        <Pressable onPress={() => setShowSidebar(!showSidebar)} style={styles.menuBtn}>
-          <Ionicons name={showSidebar ? 'close' : 'menu'} size={20} color="rgba(255,255,255,0.7)" />
+      {/* Header crème épuré */}
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => { Haptics.selectionAsync(); setShowSidebar(!showSidebar) }}
+          style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.65 }]}
+          accessibilityLabel="Historique"
+        >
+          <Ionicons name={showSidebar ? 'close' : 'menu-outline'} size={21} color="#1A1614" />
         </Pressable>
-        <View style={styles.headerInfo}>
-          <Text style={styles.headerTitle}>Assistant Ficana</Text>
-          {currentConversationId ? (
-            <Text style={styles.headerSub} numberOfLines={1}>
-              {conversations.find((c) => c.id === currentConversationId)?.title ?? 'Conversation'}
-            </Text>
-          ) : (
-            <View style={styles.headerStatus}>
-              <View style={styles.headerDot} />
-              <Text style={styles.headerStatusText}>En ligne</Text>
-            </View>
-          )}
-        </View>
-        <Pressable onPress={() => createConversation()} style={styles.newBtn}>
-          <Ionicons name="add" size={16} color={colors.green} />
-          <Text style={styles.newBtnText}>Nouveau</Text>
-        </Pressable>
-      </LinearGradient>
 
-      {/* Sidebar + backdrop */}
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle}>Assistant</Text>
+          {activeConvTitle ? (
+            <Text style={styles.headerSub} numberOfLines={1}>{activeConvTitle}</Text>
+          ) : null}
+        </View>
+
+        <Pressable
+          onPress={() => { Haptics.selectionAsync(); createConversation() }}
+          style={({ pressed }) => [styles.headerIconBtn, pressed && { opacity: 0.65 }]}
+          accessibilityLabel="Nouvelle conversation"
+        >
+          <Ionicons name="create-outline" size={20} color="#1A1614" />
+        </Pressable>
+      </View>
+
+      {/* Sidebar historique */}
       {showSidebar && (
         <>
           <Pressable style={styles.backdrop} onPress={() => setShowSidebar(false)} />
-          <View style={[styles.sidebar, shadow.md]}>
-            <LinearGradient colors={['#1A1614', '#1E2214']} style={styles.sidebarHeader}>
-              <Text style={styles.sidebarTitle}>Conversations</Text>
+          <View style={styles.sidebar}>
+            <View style={styles.sidebarHeader}>
+              <Text style={styles.sidebarTitle}>Historique</Text>
               {conversations.length > 0 && (
-                <View style={styles.sidebarCount}>
-                  <Text style={styles.sidebarCountText}>{conversations.length}</Text>
-                </View>
+                <Text style={styles.sidebarCount}>{conversations.length}</Text>
               )}
-            </LinearGradient>
+            </View>
             {loading && conversations.length === 0 ? (
               <View style={styles.sidebarSkeletons}>
                 {[1, 2, 3].map((i) => <ConversationSkeleton key={i} />)}
               </View>
             ) : conversations.length === 0 ? (
               <View style={styles.sidebarEmpty}>
-                <Text style={styles.sidebarEmptyEmoji}>💬</Text>
+                <Ionicons name="chatbubble-ellipses-outline" size={26} color="#B4ACA1" />
                 <Text style={styles.sidebarEmptyText}>Aucune conversation</Text>
               </View>
             ) : (
@@ -210,12 +180,20 @@ function ChatScreenInner() {
                 renderItem={({ item }) => (
                   <Pressable
                     onPress={() => { Haptics.selectionAsync(); selectConversation(item.id); setShowSidebar(false) }}
-                    style={({ pressed }) => [styles.convItem, currentConversationId === item.id && styles.convItemActive, pressed && { opacity: 0.65 }]}
+                    style={({ pressed }) => [
+                      styles.convItem,
+                      currentConversationId === item.id && styles.convItemActive,
+                      pressed && { opacity: 0.7 },
+                    ]}
                   >
                     <View style={[styles.convDot, currentConversationId === item.id && styles.convDotActive]} />
                     <View style={styles.convTextWrap}>
-                      <Text style={[styles.convTitle, currentConversationId === item.id && styles.convTitleActive]} numberOfLines={1}>{item.title}</Text>
-                      {item.lastMessage && <Text style={styles.convLast} numberOfLines={1}>{item.lastMessage}</Text>}
+                      <Text style={[styles.convTitle, currentConversationId === item.id && styles.convTitleActive]} numberOfLines={1}>
+                        {item.title}
+                      </Text>
+                      {item.lastMessage && (
+                        <Text style={styles.convLast} numberOfLines={1}>{item.lastMessage}</Text>
+                      )}
                     </View>
                   </Pressable>
                 )}
@@ -225,42 +203,41 @@ function ChatScreenInner() {
         </>
       )}
 
-      {/* Welcome ou messages */}
+      {/* Accueil ou fil de messages */}
       {!currentConversationId ? (
         <View style={styles.welcome}>
-          <PulsingAvatar />
-          <Text style={styles.welcomeTitle}>Assistant Ficana</Text>
+          <View style={styles.welcomeMarkWrap}>
+            <Image
+              source={require('@/assets/images/brand/ficana-mark.png')}
+              style={styles.welcomeMark}
+              resizeMode="contain"
+            />
+          </View>
+          <Text style={styles.welcomeTitle}>Comment puis-je vous aider ?</Text>
           <Text style={styles.welcomeDesc}>
-            Je suis là pour vous aider avec la santé de vos animaux : vaccins, alimentation, symptômes et bien plus.
+            Vaccins, alimentation, symptômes ou questions du quotidien pour vos animaux.
           </Text>
 
           {pets.length > 0 && (
             <View style={styles.petPickers}>
-              <Text style={styles.petPickerLabel}>Commencer à propos de</Text>
-              {pets.slice(0, 3).map((pet) => (
-                <Pressable
-                  key={pet.id}
-                  onPress={() => { Haptics.selectionAsync(); createConversation(pet.id, `À propos de ${pet.name}`) }}
-                  style={({ pressed }) => [styles.petPickerBtn, pressed && { opacity: 0.75, transform: [{ scale: 0.97 }] }]}
-                >
-                  <View style={[styles.petPickerIcon, { backgroundColor: petBg(pet) }]}>
-                    <Text>{petEmoji(pet)}</Text>
-                  </View>
-                  <Text style={styles.petPickerName}>{pet.name}</Text>
-                  <Ionicons name="chevron-forward" size={15} color={colors.gray[400]} />
-                </Pressable>
-              ))}
+              <Text style={styles.petPickerLabel}>À propos de</Text>
+              <View style={styles.petChipsWrap}>
+                {pets.slice(0, 4).map((pet) => (
+                  <Pressable
+                    key={pet.id}
+                    onPress={() => {
+                      Haptics.selectionAsync()
+                      createConversation(pet.id, `À propos de ${pet.name}`)
+                    }}
+                    style={({ pressed }) => [styles.petChip, pressed && { opacity: 0.75 }]}
+                  >
+                    <Text style={styles.petChipText}>{pet.name}</Text>
+                    <Ionicons name="arrow-forward" size={14} color="#736C64" />
+                  </Pressable>
+                ))}
+              </View>
             </View>
           )}
-
-          <Pressable
-            onPress={() => createConversation()}
-            style={({ pressed }) => [styles.startBtnWrap, pressed && { opacity: 0.85 }]}
-          >
-            <LinearGradient colors={['#8EC347', '#7EB13F', '#5C8A2A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.startBtn}>
-              <Text style={styles.startBtnText}>Démarrer une conversation</Text>
-            </LinearGradient>
-          </Pressable>
         </View>
       ) : (
         <FlatList
@@ -277,23 +254,18 @@ function ChatScreenInner() {
           windowSize={5}
           initialNumToRender={15}
           ListEmptyComponent={
-            loading
-              ? <ActivityIndicator style={styles.loadingMsg} color={colors.green} />
-              : (
-                <View style={styles.emptyMsg}>
-                  <Text style={styles.emptyMsgEmoji}>💬</Text>
-                  <Text style={styles.emptyMsgText}>Commencez la conversation</Text>
-                </View>
-              )
+            loading ? (
+              <ActivityIndicator style={styles.loadingMsg} color={colors.green} />
+            ) : (
+              <View style={styles.emptyMsg}>
+                <Text style={styles.emptyMsgText}>Posez votre première question ci-dessous.</Text>
+              </View>
+            )
           }
           ListFooterComponent={
             streaming ? (
               <View style={[msgStyles.row, msgStyles.rowBot]}>
-                <LinearGradient colors={['#2A3520', colors.dark]} style={msgStyles.botAvatar}>
-                  <Text style={msgStyles.botEmoji}>🌿</Text>
-                </LinearGradient>
-                <View style={[msgStyles.bubble, msgStyles.bubbleBot, { paddingVertical: 16 }]}>
-                  <View style={msgStyles.botAccent} />
+                <View style={[msgStyles.bubble, msgStyles.bubbleBot, { paddingVertical: 14 }]}>
                   <TypingIndicator />
                 </View>
               </View>
@@ -304,21 +276,21 @@ function ChatScreenInner() {
 
       {isNacChat && (
         <View style={styles.nacBanner}>
-          <Text style={styles.nacBannerEmoji}>🐰</Text>
+          <Ionicons name="information-circle-outline" size={16} color="#9A6700" />
           <Text style={styles.nacBannerText}>
-            Animal NAC : les conseils sont à titre informatif uniquement. Consultez un vétérinaire spécialisé NAC pour toute question médicale précise.
+            Animal NAC : conseils à titre indicatif uniquement. Consultez un vétérinaire spécialisé NAC pour tout avis médical.
           </Text>
         </View>
       )}
 
-      {/* Barre de saisie */}
+      {/* Barre de saisie épurée au-dessus de la navbar crème */}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View style={styles.inputBar}>
+        <View style={[styles.inputBar, { marginBottom: Math.max(insets.bottom, 12) + 74 }]}>
           <TextInput
             value={input}
             onChangeText={setInput}
             placeholder="Posez votre question..."
-            placeholderTextColor={colors.gray[400]}
+            placeholderTextColor="#A69F95"
             multiline
             maxLength={2000}
             style={styles.textInput}
@@ -326,19 +298,17 @@ function ChatScreenInner() {
           <Pressable
             onPress={handleSend}
             disabled={!input.trim() || streaming}
-            style={({ pressed }) => [styles.sendBtnWrap, pressed && { transform: [{ scale: 0.88 }] }]}
+            style={({ pressed }) => [
+              styles.sendBtn,
+              (!input.trim() || streaming) && styles.sendBtnDisabled,
+              pressed && { transform: [{ scale: 0.92 }] },
+            ]}
           >
-            <LinearGradient
-              colors={input.trim() && !streaming ? ['#8EC347', '#5C8A2A'] : [colors.gray[200], colors.gray[200]]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.sendBtn}
-            >
-              {streaming
-                ? <ActivityIndicator size="small" color={colors.white} />
-                : <Ionicons name="arrow-up" size={20} color={colors.white} />
-              }
-            </LinearGradient>
+            {streaming ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name="arrow-up" size={18} color="#FFFFFF" />
+            )}
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -346,94 +316,145 @@ function ChatScreenInner() {
   )
 }
 
-const welcomeStyles = StyleSheet.create({
-  avatarContainer: { position: 'relative', marginBottom: 24, alignItems: 'center', justifyContent: 'center', width: 90, height: 90 },
-  pulseRing: { position: 'absolute', width: 90, height: 90, borderRadius: 45, backgroundColor: colors.green },
-  avatar:    { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  avatarEmoji: { fontSize: 36 },
-  onlineDot: { position: 'absolute', bottom: 4, right: 4, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.green, borderWidth: 2, borderColor: colors.white },
-})
-
 const typingStyles = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  dot:  { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.green },
+  dot:  { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green },
 })
 
 const msgStyles = StyleSheet.create({
-  row:        { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 5 },
+  row:        { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 4 },
   rowUser:    { justifyContent: 'flex-end' },
   rowBot:     { justifyContent: 'flex-start' },
-  botAvatar:  { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', marginRight: 8, marginTop: 4, flexShrink: 0 },
-  botEmoji:   { fontSize: 16 },
-  bubble:     { borderRadius: radius['2xl'], paddingHorizontal: 14, paddingVertical: 10, maxWidth: '78%', overflow: 'hidden' },
-  botAccent:  { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: colors.green, borderTopLeftRadius: radius['2xl'], borderBottomLeftRadius: radius['2xl'] },
-  bubbleUser: { backgroundColor: colors.dark, borderBottomRightRadius: 6 },
-  bubbleBot:  { backgroundColor: colors.white, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: colors.gray[200], ...shadow.sm },
-  text:       { fontSize: 14, lineHeight: 20 },
-  textUser:   { color: colors.white },
-  textBot:    { color: colors.dark, paddingLeft: 8 },
-  time:       { fontSize: 10, marginTop: 4 },
-  timeUser:   { color: 'rgba(255,255,255,0.4)' },
-  timeBot:    { color: colors.gray[400], paddingLeft: 8 },
+  bubble:     { borderRadius: 20, paddingHorizontal: 15, paddingVertical: 11, maxWidth: '82%' },
+  bubbleUser: { backgroundColor: '#1A1614', borderBottomRightRadius: 6 },
+  bubbleBot:  { backgroundColor: '#FFFFFF', borderBottomLeftRadius: 6, borderWidth: 1, borderColor: '#ECE6DD' },
+  text:       { fontSize: 14.5, lineHeight: 21 },
+  textUser:   { color: '#FFFFFF' },
+  textBot:    { color: '#1A1614' },
+  time:       { fontSize: 10.5, marginTop: 4 },
+  timeUser:   { color: 'rgba(255,255,255,0.45)' },
+  timeBot:    { color: '#9E968B' },
 })
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.beigePale },
+  safe: { flex: 1, backgroundColor: '#FAF7F2' },
 
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 13 },
-  menuBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
-  headerInfo:       { flex: 1 },
-  headerTitle:      { fontSize: 15, fontWeight: '700', color: colors.white },
-  headerStatus:     { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
-  headerDot:        { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.green },
-  headerStatusText: { fontSize: 11, color: colors.green, fontWeight: '600' },
-  headerSub:        { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 },
-  newBtn:           { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: 'rgba(126,177,63,0.4)', borderRadius: radius.xl, paddingHorizontal: 10, paddingVertical: 6 },
-  newBtnText:       { color: colors.green, fontSize: 12, fontWeight: '700' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#ECE6DD',
+  },
+  headerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F4EFE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCenter: { flex: 1, alignItems: 'center', paddingHorizontal: 12 },
+  headerTitle:  { fontSize: 16, fontWeight: '700', color: '#1A1614', letterSpacing: -0.2 },
+  headerSub:    { fontSize: 11.5, color: '#8E877D', marginTop: 1 },
 
-  backdrop:    { position: 'absolute', top: 62, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(26,22,20,0.5)', zIndex: 9 },
-  sidebar:     { position: 'absolute', top: 62, left: 0, bottom: 0, width: 280, backgroundColor: colors.white, zIndex: 10 },
-  sidebarHeader: { padding: 16, paddingTop: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sidebarTitle:  { fontSize: 15, fontWeight: '700', color: colors.white },
-  sidebarCount:  { backgroundColor: 'rgba(126,177,63,0.25)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full },
-  sidebarCountText: { fontSize: 12, fontWeight: '700', color: colors.green },
+  backdrop: { position: 'absolute', top: 58, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(26,22,20,0.28)', zIndex: 9 },
+  sidebar:  { position: 'absolute', top: 58, left: 0, bottom: 0, width: 276, backgroundColor: '#FAF7F2', borderRightWidth: 1, borderRightColor: '#ECE6DD', zIndex: 10 },
+  sidebarHeader: { paddingHorizontal: 18, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#ECE6DD' },
+  sidebarTitle:  { fontSize: 15, fontWeight: '700', color: '#1A1614' },
+  sidebarCount:  { fontSize: 12, fontWeight: '700', color: '#736C64' },
   sidebarSkeletons: { padding: 12, gap: 4 },
-  sidebarEmpty:  { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 40 },
-  sidebarEmptyEmoji: { fontSize: 32 },
-  sidebarEmptyText:  { fontSize: 13, color: colors.gray[400] },
-  convItem:       { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.gray[100] },
-  convItemActive: { backgroundColor: colors.greenLight },
-  convDot:        { width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.gray[200], flexShrink: 0 },
-  convDotActive:  { backgroundColor: colors.green },
-  convTextWrap:   { flex: 1 },
-  convTitle:      { fontSize: 13, fontWeight: '600', color: colors.gray[700] },
-  convTitleActive:{ color: colors.greenDark },
-  convLast:       { fontSize: 11, color: colors.gray[400], marginTop: 2 },
+  sidebarEmpty:     { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 40 },
+  sidebarEmptyText: { fontSize: 13, color: '#8E877D' },
+  convItem:         { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: '#EFEAE1' },
+  convItemActive:   { backgroundColor: '#FFFFFF' },
+  convDot:          { width: 6, height: 6, borderRadius: 3, backgroundColor: '#D6CFC4', flexShrink: 0 },
+  convDotActive:    { backgroundColor: colors.green },
+  convTextWrap:     { flex: 1 },
+  convTitle:        { fontSize: 13.5, fontWeight: '600', color: '#3D3732' },
+  convTitleActive:  { color: '#1A1614', fontWeight: '700' },
+  convLast:         { fontSize: 11.5, color: '#9E968B', marginTop: 2 },
 
-  welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
-  welcomeTitle: { fontSize: 22, fontWeight: '800', color: colors.dark, marginBottom: 10 },
-  welcomeDesc:  { fontSize: 14, color: colors.gray[500], textAlign: 'center', lineHeight: 22, marginBottom: 28 },
+  welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 20 },
+  welcomeMarkWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#ECE6DD',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  welcomeMark:  { width: 28, height: 28 },
+  welcomeTitle: { fontSize: 23, fontWeight: '800', color: '#1A1614', textAlign: 'center', letterSpacing: -0.4, marginBottom: 8 },
+  welcomeDesc:  { fontSize: 14.5, color: '#736C64', textAlign: 'center', lineHeight: 22, marginBottom: 28 },
 
-  petPickers:    { width: '100%', gap: 8, marginBottom: 24 },
-  petPickerLabel:{ fontSize: 11, fontWeight: '700', color: colors.gray[400], textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 },
-  petPickerBtn:  { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.gray[200], borderRadius: radius.xl, paddingHorizontal: 14, paddingVertical: 11, ...shadow.sm },
-  petPickerIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  petPickerName: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.dark },
-  startBtnWrap:  { borderRadius: radius.xl, overflow: 'hidden' },
-  startBtn:      { paddingHorizontal: 28, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
-  startBtnText:  { color: colors.white, fontSize: 15, fontWeight: '700' },
+  petPickers:     { width: '100%', alignItems: 'center', gap: 10 },
+  petPickerLabel: { fontSize: 11.5, fontWeight: '700', color: '#9E968B', textTransform: 'uppercase', letterSpacing: 0.8 },
+  petChipsWrap:   { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  petChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5DFD6',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  petChipText: { fontSize: 14, fontWeight: '600', color: '#1A1614' },
 
-  msgList:      { paddingVertical: 16, paddingHorizontal: 4 },
+  msgList:      { paddingVertical: 16 },
   loadingMsg:   { marginTop: 32 },
-  emptyMsg:     { alignItems: 'center', paddingTop: 60, gap: 8 },
-  emptyMsgEmoji:{ fontSize: 36 },
-  emptyMsgText: { fontSize: 13, color: colors.gray[400] },
+  emptyMsg:     { alignItems: 'center', paddingTop: 60 },
+  emptyMsgText: { fontSize: 13.5, color: '#8E877D' },
 
-  inputBar:    { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.gray[200] },
-  nacBanner:   { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.orangeLight, borderTopWidth: 1, borderTopColor: colors.orange },
-  nacBannerEmoji: { fontSize: 20 },
-  nacBannerText:  { flex: 1, fontSize: 12, color: colors.gray[700], lineHeight: 16 },
-  textInput:   { flex: 1, backgroundColor: colors.gray[50], borderWidth: 1.5, borderColor: colors.gray[200], borderRadius: radius['2xl'], paddingHorizontal: 16, paddingVertical: 10, fontSize: 14, color: colors.dark, maxHeight: 112 },
-  sendBtnWrap: { borderRadius: 21 },
-  sendBtn:     { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  nacBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    backgroundColor: '#FDF6E7',
+    borderTopWidth: 1,
+    borderTopColor: '#EFE2C2',
+  },
+  nacBannerText: { flex: 1, fontSize: 11.5, color: '#7A5611', lineHeight: 16 },
+
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  textInput: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5DFD6',
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    fontSize: 14.5,
+    color: '#1A1614',
+    maxHeight: 112,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.green,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtnDisabled: {
+    backgroundColor: '#D6CFC4',
+  },
 })

@@ -149,6 +149,32 @@
               <p class="text-xs text-surface-400 uppercase font-medium mb-1">Notes</p>
               <p class="text-sm text-surface-600">{{ selectedPrescription.notes }}</p>
             </div>
+
+            <div class="mt-6 pt-4 border-t border-surface-200 flex flex-wrap gap-2">
+              <button
+                v-if="selectedPrescription.status === 'active'"
+                type="button"
+                class="btn-secondary !py-1.5 !px-3 text-sm"
+                @click="updatePrescriptionStatus(selectedPrescription.id, 'completed')"
+              >
+                Marquer terminée
+              </button>
+              <button
+                v-if="selectedPrescription.status === 'active'"
+                type="button"
+                class="btn-secondary !py-1.5 !px-3 text-sm text-warning-700"
+                @click="updatePrescriptionStatus(selectedPrescription.id, 'cancelled')"
+              >
+                Annuler l’ordonnance
+              </button>
+              <button
+                type="button"
+                class="btn-secondary !py-1.5 !px-3 text-sm text-danger-600 ml-auto"
+                @click="deletePrescription(selectedPrescription.id)"
+              >
+                Supprimer
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -167,6 +193,13 @@
         </div>
 
         <form @submit.prevent="createPrescription" class="space-y-4">
+          <div>
+            <label class="label">Patient du cabinet (optionnel)</label>
+            <PatientPicker @select="applyPrescriptionPatient" />
+            <p class="text-xs text-surface-400 mt-1">
+              Rattacher un patient synchronise automatiquement l'ordonnance dans son carnet de santé.
+            </p>
+          </div>
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label class="label">Nom de l'animal</label>
@@ -259,12 +292,41 @@ const showNewPrescription = ref(false)
 const clinicInfo = ref({ name: '', address: '' })
 
 const newPrescription = ref({
+  petId: null as number | null,
+  userId: null as number | null,
   petName: '',
   clientName: '',
   diagnosis: '',
   notes: '',
   items: [{ medicationName: '', quantity: 1, dosage: '', frequency: '', duration: '', instructions: '' }],
 })
+
+const applyPrescriptionPatient = (patient: any | null) => {
+  newPrescription.value.petId = patient?.id ?? null
+  newPrescription.value.userId = patient?.owner?.id ?? null
+  if (patient) {
+    newPrescription.value.petName = patient.name || ''
+    newPrescription.value.clientName =
+      [patient.owner?.firstName, patient.owner?.lastName].filter(Boolean).join(' ') || ''
+  }
+}
+
+const updatePrescriptionStatus = async (id: number, status: 'completed' | 'cancelled') => {
+  const response = await api.patch(`/vet/prescriptions/${id}`, { status })
+  if (response.success) {
+    if (selectedPrescription.value?.id === id) selectedPrescription.value.status = status
+    await fetchPrescriptions()
+  }
+}
+
+const deletePrescription = async (id: number) => {
+  if (!confirm('Supprimer cette ordonnance ?')) return
+  const response = await api.del(`/vet/prescriptions/${id}`)
+  if (response.success) {
+    if (selectedPrescription.value?.id === id) selectedPrescription.value = null
+    await fetchPrescriptions()
+  }
+}
 
 const fetchPrescriptions = async () => {
   loading.value = true

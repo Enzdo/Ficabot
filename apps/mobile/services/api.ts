@@ -27,7 +27,7 @@ function getApiBase(): string {
   return 'http://localhost:3333'
 }
 
-const API_BASE = getApiBase()
+export const API_BASE = getApiBase()
 
 export const secureStorage = {
   getToken: () => SecureStore.getItemAsync('auth_token'),
@@ -97,8 +97,11 @@ async function request<T>(
     }
 
     if (response.status === 401) {
-      await secureStorage.clear()
       const { useAuthStore } = await import('@/stores/auth')
+      if (__DEV__ && useAuthStore.getState().token === 'dev-bypass-token') {
+        return { success: false, message: 'Mode démo local' }
+      }
+      await secureStorage.clear()
       useAuthStore.getState().logout()
       return { success: false, message: 'Session expirée' }
     }

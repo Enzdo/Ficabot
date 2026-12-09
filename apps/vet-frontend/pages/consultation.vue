@@ -103,6 +103,53 @@
             </div>
           </section>
 
+    <!-- ══════════ Zone 1b — Mode d'enregistrement (Dictée vs Consultation en direct) ══════════ -->
+    <div v-if="step === 'record'" class="mb-4 rounded-xl border border-surface-200 bg-white p-3.5 dark:border-surface-800 dark:bg-surface-900">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex rounded-lg bg-surface-100 p-1 dark:bg-surface-800">
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors"
+            :class="consultationMode === 'dictation'
+              ? 'bg-white text-primary-700 shadow-sm dark:bg-surface-900 dark:text-surface-50'
+              : 'text-surface-500 hover:text-surface-800 dark:text-surface-400'"
+            @click="consultationMode = 'dictation'"
+          >
+            Dictée (véto seul)
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors"
+            :class="consultationMode === 'ambient'
+              ? 'bg-white text-primary-700 shadow-sm dark:bg-surface-900 dark:text-surface-50'
+              : 'text-surface-500 hover:text-surface-800 dark:text-surface-400'"
+            @click="consultationMode = 'ambient'"
+          >
+            Consultation en direct (véto + client)
+          </button>
+        </div>
+        <p class="text-xs text-surface-500 dark:text-surface-400">
+          {{ consultationMode === 'ambient'
+            ? 'Écoute continue : l’IA filtre le perso du pro et prépare le compte rendu + le résumé propriétaire.'
+            : 'Dictée classique + génération automatique du résumé propriétaire.' }}
+        </p>
+      </div>
+
+      <label
+        v-if="consultationMode === 'ambient'"
+        class="mt-3 flex items-start gap-2.5 rounded-lg border border-primary-200 bg-primary-50/70 px-3 py-2.5 text-xs text-primary-900 cursor-pointer dark:border-primary-800 dark:bg-primary-900/20 dark:text-primary-100"
+      >
+        <input
+          v-model="clientConsent"
+          type="checkbox"
+          class="mt-0.5 rounded border-primary-300 text-primary-600"
+        />
+        <span>
+          <strong>Accord du propriétaire recueilli</strong> — le client a donné son accord oral pour l'enregistrement de la consultation (l'audio est supprimé aussitôt après transcription, seul le compte rendu est conservé).
+        </span>
+      </label>
+    </div>
+
     <!-- ══════════ Zone 2 — Modèles de compte rendu ══════════ -->
     <!--
       La bibliothèque compte une vingtaine de modèles : les aligner tous
@@ -615,6 +662,83 @@
                 :placeholder="`${section.label} — laissez vide si la dictée ne l'aborde pas`"
               ></textarea>
             </div>
+          </div>
+        </div>
+
+        <!-- ─── Résumé propriétaire (lien clinique ↔ app Ficana) ─── -->
+        <div class="card mb-4 border-primary-200/80 dark:border-primary-800/60">
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="font-semibold text-surface-900 dark:text-surface-100">Résumé pour le propriétaire</h3>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">
+                  App Ficana &amp; Email
+                </span>
+              </div>
+              <p class="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                Version claire et vulgarisée de la visite, modifiable avant envoi dans l'application Ficana du client (et par email).
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn-primary !py-1.5 !px-3.5 text-sm disabled:opacity-50"
+              :disabled="!selectedPatient || !clientSummary.trim() || sendingSummary || summarySent"
+              @click="sendClientSummary"
+            >
+              {{
+                summarySent
+                  ? '✓ Envoyé au propriétaire'
+                  : sendingSummary
+                    ? 'Envoi…'
+                    : 'Envoyer au propriétaire'
+              }}
+            </button>
+          </div>
+
+          <textarea
+            v-model="clientSummary"
+            rows="5"
+            class="input resize-y leading-relaxed text-sm"
+            placeholder="Résumé clair pour le propriétaire (observations, consignes de soins, suite prévue)…"
+          ></textarea>
+
+          <p v-if="!selectedPatient" class="mt-2 text-xs text-surface-400">
+            Sélectionnez un dossier patient en haut de la page pour pouvoir envoyer ce résumé au propriétaire.
+          </p>
+          <p v-else-if="summaryNotice" class="mt-2 text-xs text-success-600">{{ summaryNotice }}</p>
+          <p v-else-if="summaryError" class="mt-2 text-xs text-danger-600" role="alert">{{ summaryError }}</p>
+        </div>
+
+        <!-- ─── Rappel de suivi suggéré ─── -->
+        <div
+          v-if="suggestedReminder"
+          class="card mb-4 flex flex-wrap items-center justify-between gap-3 bg-accent-50/50 border-accent-200 dark:bg-accent-900/10 dark:border-accent-800"
+        >
+          <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wide text-accent-700 dark:text-accent-300">
+              Suivi évoqué en consultation
+            </p>
+            <p class="text-sm font-medium text-surface-900 dark:text-surface-100 mt-0.5">
+              {{ suggestedReminder.title }} — échéance proposée le {{ formatDateFr(suggestedReminderDueDate) }}
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50"
+              :disabled="creatingReminder || reminderCreated"
+              @click="createSuggestedReminder"
+            >
+              {{ reminderCreated ? '✓ Rappel programmé' : creatingReminder ? 'Création…' : 'Programmer ce rappel' }}
+            </button>
+            <button
+              v-if="!reminderCreated"
+              type="button"
+              class="btn-ghost !py-1 !px-2 text-xs"
+              @click="suggestedReminder = null"
+            >
+              Ignorer
+            </button>
           </div>
         </div>
 
@@ -1680,6 +1804,14 @@ const applyDraft = (data: { transcript?: string | null; draft?: any }) => {
   // dans les rubriques ci-dessous ; le pré-remplir dupliquait la transcription
   // brute à la fin de chaque compte rendu enregistré.
   freeText.value = ''
+  clientSummary.value = typeof (data.draft as any)?.clientSummary === 'string'
+    ? (data.draft as any).clientSummary.trim()
+    : ''
+  summarySent.value = false
+  summaryNotice.value = ''
+  summaryError.value = ''
+  suggestedReminder.value = (data.draft as any)?.suggestedReminder ?? null
+  reminderCreated.value = false
   draft.title = (data.draft?.title || '').trim() || 'Consultation'
   draft.templateId = data.draft?.templateId || selectedTemplateId.value
   // Ni rubriques ni champs connus : la dictée est placée telle quelle dans une
@@ -1762,10 +1894,12 @@ const sendDictation = async (entry: PendingDictation) => {
 
   const body = new FormData()
   body.append('audio', entry.blob, `consultation.${entry.ext}`)
-  body.append('token', entry.token)
+  if (entry.token) body.append('token', entry.token)
   body.append('template', entry.templateId)
   body.append('language', entry.language)
   body.append('instruction', entry.instruction)
+  body.append('mode', entry.mode || 'dictation')
+  if (entry.clientConsent) body.append('clientConsent', 'true')
 
   const baseUrl = runtimeConfig.public.apiBase || 'http://localhost:3333'
 
@@ -1830,6 +1964,12 @@ const startTranscription = async () => {
     return
   }
 
+  if (consultationMode.value === 'ambient' && !clientConsent.value) {
+    recordError.value =
+      "Cochez l'accord du propriétaire avant d'envoyer un enregistrement de consultation en direct."
+    return
+  }
+
   const entry: PendingDictation = {
     dictationId: null,
     blob: audioBlob.value,
@@ -1838,6 +1978,8 @@ const startTranscription = async () => {
     templateId: selectedTemplateId.value,
     language: language.value,
     instruction: instruction.value.trim(),
+    mode: consultationMode.value,
+    clientConsent: clientConsent.value,
     savedAt: Date.now(),
   }
 
@@ -2028,9 +2170,98 @@ const discardDraft = () => {
   step.value = 'record'
 }
 
+/* ---------- Consultation en direct, résumé propriétaire & rappel suggéré ---------- */
+
+const consultationMode = ref<'dictation' | 'ambient'>('dictation')
+const clientConsent = ref(false)
+const clientSummary = ref('')
+const sendingSummary = ref(false)
+const summarySent = ref(false)
+const summaryNotice = ref('')
+const summaryError = ref('')
+
+const suggestedReminder = ref<{
+  title: string
+  type: 'vaccine' | 'deworming' | 'antiparasitic' | 'checkup' | 'other'
+  daysFromNow: number
+} | null>(null)
+const creatingReminder = ref(false)
+const reminderCreated = ref(false)
+
+const suggestedReminderDueDate = computed(() => {
+  if (!suggestedReminder.value) return todayISO()
+  const d = new Date()
+  d.setDate(d.getDate() + suggestedReminder.value.daysFromNow)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+})
+
+const sendClientSummary = async () => {
+  if (!selectedPatient.value || !clientSummary.value.trim()) return
+  sendingSummary.value = true
+  summaryError.value = ''
+  summaryNotice.value = ''
+  try {
+    const response = await api.post<any>(
+      '/vet/consultations/send-summary',
+      {
+        token: selectedPatient.value.vetToken,
+        title: draft.title.trim() || 'Résumé de consultation',
+        summary: clientSummary.value.trim(),
+      },
+      { silent: true }
+    )
+    if (response.success) {
+      summarySent.value = true
+      summaryNotice.value = response.message || 'Résumé envoyé au propriétaire.'
+    } else {
+      summaryError.value = response.message || "Le résumé n'a pas pu être envoyé."
+    }
+  } finally {
+    sendingSummary.value = false
+  }
+}
+
+const createSuggestedReminder = async () => {
+  if (!suggestedReminder.value) return
+  creatingReminder.value = true
+  try {
+    const owner = selectedPatient.value?.owner
+    const clientName = owner
+      ? [owner.firstName, owner.lastName].filter(Boolean).join(' ') || owner.email || ''
+      : ''
+    const response = await api.post(
+      '/vet/reminders',
+      {
+        petId: selectedPatient.value?.id ?? undefined,
+        userId: owner?.id ?? undefined,
+        petName: selectedPatient.value?.name || 'Patient',
+        clientName,
+        type: suggestedReminder.value.type,
+        title: suggestedReminder.value.title,
+        dueDate: suggestedReminderDueDate.value,
+      },
+      { silent: true }
+    )
+    if (response.success) {
+      reminderCreated.value = true
+      useToasts().push('Rappel de suivi programmé.', 'success')
+    } else {
+      useToasts().push(response.message || "Le rappel n'a pas pu être créé.")
+    }
+  } finally {
+    creatingReminder.value = false
+  }
+}
+
 const resetDraft = () => {
   transcript.value = ''
   freeText.value = ''
+  clientSummary.value = ''
+  summarySent.value = false
+  summaryNotice.value = ''
+  summaryError.value = ''
+  suggestedReminder.value = null
+  reminderCreated.value = false
   draft.title = ''
   draft.templateId = ''
   draft.sections = []

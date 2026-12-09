@@ -112,7 +112,7 @@ export function TrainingReminderSheet({ visible, onClose }: Props) {
               )}
 
               <Text style={s.hint}>
-                Choisissez un moment où vous êtes réellement avec votre chien — la fin
+                Choisissez un moment où vous êtes réellement avec votre chien : la fin
                 d'après-midi marche mieux que le matin pressé.
               </Text>
             </View>

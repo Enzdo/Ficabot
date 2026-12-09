@@ -16,13 +16,13 @@ const PLANS: { id: 'monthly' | 'quarterly'; label: string; price: string; sub: s
   { id: 'quarterly', label: 'Trimestriel', price: '9,99 €', sub: '/trimestre',  badge: '−33%' },
 ]
 
-const FEATURES = [
-  { icon: '🤖', title: 'Assistant IA illimité', desc: 'Posez toutes vos questions vétérinaires à l\'IA' },
-  { icon: '🔬', title: 'Pré-diagnostic IA',     desc: 'Analyse multi-modèles de symptômes par photo' },
-  { icon: '📷', title: 'Scan du carnet santé',  desc: 'Numérisez automatiquement les pages de votre carnet' },
-  { icon: '📸', title: 'Analyse photo IA',       desc: 'Détection de symptômes sur photos de votre animal' },
-  { icon: '💡', title: 'Conseils personnalisés', desc: 'Recommandations adaptées à votre animal' },
-  { icon: '🆘', title: 'Support prioritaire',    desc: 'Réponse en moins de 24h' },
+const FEATURES: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; desc: string }[] = [
+  { icon: 'chatbubble-ellipses-outline', title: 'Assistant santé illimité', desc: 'Posez toutes vos questions sur la santé de vos animaux' },
+  { icon: 'medkit-outline',              title: 'Pré-diagnostic guidé',     desc: 'Analyse structurée des symptômes et niveau d\'urgence' },
+  { icon: 'scan-outline',                title: 'Scan du carnet santé',     desc: 'Numérisez automatiquement les pages de votre carnet' },
+  { icon: 'camera-outline',              title: 'Analyse photo',            desc: 'Partagez une photo pour obtenir un premier repère' },
+  { icon: 'book-outline',                title: 'Conseils personnalisés',   desc: 'Recommandations adaptées à l\'âge et la race' },
+  { icon: 'headset-outline',             title: 'Support prioritaire',      desc: 'Réponse en moins de 24h' },
 ]
 
 export default function PaywallScreen() {
@@ -72,16 +72,18 @@ export default function PaywallScreen() {
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
           style={s.hero}
         >
-          <Text style={s.crown}>👑</Text>
-          <Text style={s.heroTitle}>Ficabot Premium</Text>
-          <Text style={s.heroSub}>Toutes les fonctionnalités IA débloquées pour vous et vos animaux</Text>
+          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+            <Ionicons name="star" size={26} color={colors.white} />
+          </View>
+          <Text style={s.heroTitle}>Ficana Premium</Text>
+          <Text style={s.heroSub}>Tout le suivi santé et les analyses avancées pour vos animaux</Text>
         </LinearGradient>
 
         {params.feature && (
           <View style={s.contextNote}>
             <Ionicons name="lock-closed" size={14} color={colors.orange} />
             <Text style={s.contextNoteText}>
-              {params.feature === 'chat' ? "L'assistant IA est une fonctionnalité Premium"
+              {params.feature === 'chat' ? "L'assistant santé est une fonctionnalité Premium"
                : params.feature === 'prediag' ? 'Le pré-diagnostic est une fonctionnalité Premium'
                : params.feature === 'scan' ? "Le scan du carnet santé est une fonctionnalité Premium"
                : params.feature === 'training' ? "Le bilan reste gratuit : c'est le plan d'éducation sur 4 semaines qui est Premium"
@@ -94,7 +96,9 @@ export default function PaywallScreen() {
         <View style={s.featureList}>
           {FEATURES.map((f) => (
             <View key={f.title} style={s.featureRow}>
-              <Text style={s.featureIcon}>{f.icon}</Text>
+              <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: colors.greenLight, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={f.icon} size={19} color={colors.greenDark} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text style={s.featureTitle}>{f.title}</Text>
                 <Text style={s.featureDesc}>{f.desc}</Text>

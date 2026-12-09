@@ -161,7 +161,9 @@ export function consumePreviousReport(): CrashReport | null {
   // Aucune erreur JavaScript enregistrée, mais l'app est morte au premier
   // plan : le plantage vient de la couche native, hors de portée du JS. La
   // trace dit alors quelle étape a été franchie en dernier.
-  if (wasForeground && savedTrail) {
+  // En __DEV__, un reload Metro / Expo Go redémarre le JS au premier plan sans
+  // passer en arrière-plan : on ignore donc ce faux-positif en développement.
+  if (!__DEV__ && wasForeground && savedTrail) {
     consumed = { report: {
       kind: 'native',
       message:

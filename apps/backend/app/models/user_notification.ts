@@ -11,7 +11,7 @@ export default class UserNotification extends BaseModel {
   declare userId: number
 
   @column()
-  declare type: 'vet_response' | 'pre_diagnosis_completed' | 'appointment_reminder' | 'general'
+  declare type: 'vet_response' | 'pre_diagnosis_completed' | 'appointment_reminder' | 'consultation_summary' | 'general'
 
   @column()
   declare title: string

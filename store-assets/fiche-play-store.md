@@ -1,4 +1,4 @@
-# Fiche Play Store — Ficabot (fr-FR)
+# Fiche Play Store — Ficana (fr-FR)
 
 Contenu à coller dans la Play Console. Les descriptions ne mentionnent aucune
 fonctionnalité absente de l'app : le Règlement sur les métadonnées interdit de
@@ -10,11 +10,11 @@ décrire des fonctions non implémentées, et l'abonnement est actuellement masq
 ## Nom de l'application (30 max)
 
 ```
-Ficabot : carnet santé animal
+Ficana : carnet santé animal
 ```
 
-29 caractères. Le nom seul (« Ficabot », 7 caractères) n'apporte aucun mot-clé :
-personne ne cherche « Ficabot » tant que la marque est inconnue. Les mots
+28 caractères. Le nom seul (« Ficana », 6 caractères) n'apporte aucun mot-clé :
+personne ne cherche « Ficana » tant que la marque est inconnue. Les mots
 « carnet santé animal » sont indexés par Play et captent la recherche réelle.
 
 ## Brève description (80 max)
@@ -28,7 +28,7 @@ Le carnet de santé de vos animaux : vaccins, rappels, poids et conseils.
 ## Description complète (4000 max)
 
 ```
-Ficabot réunit en un seul endroit tout ce qui concerne la santé de vos animaux. Fini le carnet papier égaré et les rappels de vaccin oubliés.
+Ficana réunit en un seul endroit tout ce qui concerne la santé de vos animaux. Fini le carnet papier égaré et les rappels de vaccin oubliés.
 
 UN CARNET DE SANTÉ COMPLET
 • Une fiche par animal : chien, chat, rongeur, oiseau…
@@ -51,7 +51,7 @@ UN ASSISTANT DISPONIBLE À TOUTE HEURE
 Posez vos questions sur l'alimentation, le comportement, l'hygiène ou les gestes du quotidien. Les réponses tiennent compte de l'espèce, de la race et de l'âge de votre animal.
 
 DES CONSEILS ADAPTÉS À LA MÉTÉO
-Chaleur, froid, pluie : Ficabot ajuste ses recommandations de sortie, d'hydratation et de prévention en fonction du temps qu'il fait chez vous.
+Chaleur, froid, pluie : Ficana ajuste ses recommandations de sortie, d'hydratation et de prévention en fonction du temps qu'il fait chez vous.
 
 DES ARTICLES POUR MIEUX COMPRENDRE
 Une bibliothèque de conseils sur la nutrition, le comportement, l'hygiène, les urgences et le vieillissement, avec une sélection adaptée à vos animaux.
@@ -63,7 +63,7 @@ VOS DONNÉES VOUS APPARTIENNENT
 Aucune publicité, aucune revente de données. Vos informations sont hébergées dans l'Union européenne et vous pouvez supprimer votre compte et l'intégralité de vos données à tout moment, directement depuis l'application.
 
 IMPORTANT
-Ficabot est un outil de suivi et d'information. Il ne pose aucun diagnostic et ne remplace en aucun cas la consultation d'un vétérinaire. En cas de doute, de symptôme inhabituel ou d'urgence, contactez immédiatement un professionnel de santé animale.
+Ficana est un outil de suivi et d'information. Il ne pose aucun diagnostic et ne remplace en aucun cas la consultation d'un vétérinaire. En cas de doute, de symptôme inhabituel ou d'urgence, contactez immédiatement un professionnel de santé animale.
 ```
 
 Environ 2 100 caractères. Le paragraphe IMPORTANT n'est pas optionnel : Play

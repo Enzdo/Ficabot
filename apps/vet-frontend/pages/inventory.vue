@@ -227,8 +227,18 @@
           </div>
           <div class="grid grid-cols-2 gap-4">
             <div>
-              <label class="label">Prix unitaire</label>
+              <label class="label">Prix unitaire (€)</label>
               <input v-model.number="itemForm.price" type="number" step="0.01" class="input" min="0" />
+            </div>
+            <div>
+              <label class="label">Taux de TVA (%)</label>
+              <input v-model.number="itemForm.vatRate" type="number" step="0.1" min="0" max="100" class="input" placeholder="Par défaut du cabinet" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="label">Référence (SKU)</label>
+              <input v-model="itemForm.sku" type="text" class="input" placeholder="Ex: MED-001" />
             </div>
             <div>
               <label class="label">Date d'expiration</label>
@@ -469,10 +479,12 @@ const movementTypes = [
 const defaultItemForm = () => ({
   name: '',
   category: '',
+  sku: '',
   quantity: 0,
   unit: '',
   minStock: 0,
   price: 0,
+  vatRate: null as number | null,
   supplier: '',
   expiryDate: '',
   notes: '',

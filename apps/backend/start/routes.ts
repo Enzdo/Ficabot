@@ -75,10 +75,11 @@ router.group(() => {
   router.get('/cities', [WeatherController, 'cities'])
 }).prefix('/weather').use(middleware.auth())
 
-// Social auth (Google OAuth)
+// Social auth (Google & Apple OAuth)
 const SocialAuthController = () => import('#controllers/social_auth_controller')
 router.get('/auth/google', [SocialAuthController, 'redirectToGoogle'])
 router.get('/auth/google/callback', [SocialAuthController, 'handleGoogleCallback'])
+router.post('/auth/apple/mobile', [SocialAuthController, 'handleAppleMobile'])
 
 router.group(() => {
   router.post('/register', [AuthController, 'register'])
@@ -469,6 +470,7 @@ router.group(() => {
   router.get('/dictations', [VetConsultationsController, 'listDictations'])
   router.get('/dictations/:id', [VetConsultationsController, 'showDictation'])
   router.post('/transcribe', [VetConsultationsController, 'transcribe'])
+  router.post('/send-summary', [VetConsultationsController, 'sendClientSummary'])
   router.post('/', [VetConsultationsController, 'store'])
 }).prefix('/vet/consultations').use([middleware.vetAuth(), middleware.vetCan({ capability: 'consultation' })])
 
@@ -576,7 +578,7 @@ router.group(() => {
   router.get('/conversations/:conversationId/messages', [VetChatController, 'messages'])
   router.post('/conversations/:conversationId/messages', [VetChatController, 'send'])
   router.post('/conversations/:conversationId/read', [VetChatController, 'markRead'])
-}).prefix('/vet/chat').use([middleware.vetAuth(), middleware.vetCan({ capability: 'messages' })])
+}).prefix('/vet/chat').use([middleware.vetAuth(), middleware.vetBeta(), middleware.vetCan({ capability: 'messages' })])
 
 // User Vet Chat (for users to chat with their vets)
 const UserVetChatController = () => import('#controllers/user_vet_chat_controller')
@@ -667,7 +669,7 @@ router.group(() => {
   // Les encaissements vivent avec la facture : c'est d'eux que son statut découle.
   router.get('/:id/payments', [VetAccountingController, 'invoicePayments'])
   router.post('/:id/payments', [VetAccountingController, 'addPayment'])
-}).prefix('/vet/invoices').use([middleware.vetAuth(), middleware.vetCan({ capability: 'billing' })])
+}).prefix('/vet/invoices').use([middleware.vetAuth(), middleware.vetBeta(), middleware.vetCan({ capability: 'billing' })])
 
 router.group(() => {
   router.get('/payments', [VetAccountingController, 'listPayments'])
@@ -683,13 +685,13 @@ router.group(() => {
   // Clôturer est irréversible : réservé au titulaire, comme les paramètres.
   router.post('/closing', [VetAccountingController, 'close'])
     .use(middleware.vetCan({ capability: 'settings' }))
-}).prefix('/vet/accounting').use([middleware.vetAuth(), middleware.vetCan({ capability: 'billing' })])
+}).prefix('/vet/accounting').use([middleware.vetAuth(), middleware.vetBeta(), middleware.vetCan({ capability: 'billing' })])
 
 // Vet Analytics
 const VetAnalyticsController = () => import('#controllers/vet_analytics_controller')
 router.group(() => {
   router.get('/', [VetAnalyticsController, 'index'])
-}).prefix('/vet/analytics').use([middleware.vetAuth(), middleware.vetCan({ capability: 'analytics' })])
+}).prefix('/vet/analytics').use([middleware.vetAuth(), middleware.vetBeta(), middleware.vetCan({ capability: 'analytics' })])
 
 // Vet Records (completed appointments as medical records)
 const VetRecordsController = () => import('#controllers/vet_records_controller')
@@ -742,7 +744,7 @@ router.group(() => {
   router.post('/:id/movement', [VetInventoryController, 'addMovement'])
   router.get('/:id/movements', [VetInventoryController, 'movements'])
   router.delete('/:id', [VetInventoryController, 'destroy'])
-}).prefix('/vet/inventory').use([middleware.vetAuth(), middleware.vetCan({ capability: 'stock' })])
+}).prefix('/vet/inventory').use([middleware.vetAuth(), middleware.vetBeta(), middleware.vetCan({ capability: 'stock' })])
 
 // Weight tracking
 const VetWeightController = () => import('#controllers/vet_weight_controller')

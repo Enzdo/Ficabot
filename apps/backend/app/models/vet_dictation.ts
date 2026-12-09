@@ -4,6 +4,7 @@ import type { BelongsTo } from '@adonisjs/lucid/types/relations'
 import Veterinarian from '#models/veterinarian'
 
 export type DictationStatus = 'pending' | 'transcribing' | 'structuring' | 'done' | 'failed'
+export type ConsultationMode = 'dictation' | 'ambient'
 
 /** États dont un travail peut encore sortir : ceux qu'un redémarrage interrompt. */
 export const RUNNING_STATUSES: DictationStatus[] = ['pending', 'transcribing', 'structuring']
@@ -22,6 +23,12 @@ export default class VetDictation extends BaseModel {
 
   @column()
   declare language: string
+
+  @column()
+  declare mode: ConsultationMode
+
+  @column.dateTime()
+  declare clientConsentAt: DateTime | null
 
   @column()
   declare templateId: string | null

@@ -20,11 +20,12 @@ import type { Pet } from '@/types'
 
 
 const PetItem = memo(function PetItem({ pet }: { pet: Pet }) {
+  const initial = (pet.name?.[0] ?? 'A').toUpperCase()
   return (
     <Card onPress={() => { Haptics.selectionAsync(); router.push(`/(tabs)/pets/${pet.id}`) }}>
       <View style={styles.petRow}>
-        <View style={[styles.petAvatar, { backgroundColor: petBg(pet) }]}>
-          <Text style={styles.petEmoji}>{petEmoji(pet)}</Text>
+        <View style={styles.petAvatar}>
+          <Text style={styles.petInitial}>{initial}</Text>
         </View>
         <View style={styles.petInfo}>
           <Text style={styles.petName}>{pet.name}</Text>
@@ -38,7 +39,7 @@ const PetItem = memo(function PetItem({ pet }: { pet: Pet }) {
             </View>
           ) : null}
         </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.gray[300]} />
+        <Ionicons name="chevron-forward" size={18} color="#B4ACA1" />
       </View>
     </Card>
   )
@@ -95,8 +96,8 @@ export default function PetsScreen() {
 
       {error && pets.length === 0 ? (
         <View style={styles.empty}>
-          <View style={styles.emptyIconWrap}>
-            <Text style={styles.emptyEmoji}>⚠️</Text>
+          <View style={styles.emptyIconSoft}>
+            <Ionicons name="alert-circle-outline" size={34} color={colors.red} />
           </View>
           <Text style={styles.emptyTitle}>Impossible de charger</Text>
           <Text style={styles.emptyDesc}>{error}</Text>
@@ -118,9 +119,9 @@ export default function PetsScreen() {
           ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
           ListEmptyComponent={(
             <View style={styles.empty}>
-              <LinearGradient colors={['#2A3520', colors.dark]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.emptyIconWrap}>
-                <Text style={styles.emptyEmoji}>🐾</Text>
-              </LinearGradient>
+              <View style={styles.emptyIconWrap}>
+                <Ionicons name="paw-outline" size={32} color="#1A1614" />
+              </View>
               <Text style={styles.emptyTitle}>Aucun animal pour l'instant</Text>
               <Text style={styles.emptyDesc}>Créez son profil en répondant à quelques questions</Text>
               <Button title="Créer son profil" onPress={() => router.push('/pet-setup' as Href)} style={styles.emptyBtn} />
@@ -226,22 +227,27 @@ const styles = StyleSheet.create({
 
   skeletonList:{ paddingHorizontal: 20, paddingTop: 12, gap: 10 },
   list:        { flex: 1, paddingHorizontal: 20 },
-  listContent: { paddingBottom: 100, paddingTop: 8 },
+  listContent: { paddingBottom: 120, paddingTop: 8 },
   listEmpty:   { flex: 1 },
 
   empty: { alignItems: 'center', justifyContent: 'center', paddingTop: 60, paddingHorizontal: 20 },
   emptyIconWrap: {
-    width: 100, height: 100, borderRadius: 50,
-    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+    width: 72, height: 72, borderRadius: 36,
+    backgroundColor: '#F4EFE7',
+    alignItems: 'center', justifyContent: 'center', marginBottom: 18,
   },
-  emptyEmoji: { fontSize: 52 },
-  emptyTitle: { fontSize: 20, fontWeight: '800', color: colors.dark, textAlign: 'center' },
-  emptyDesc:  { fontSize: 14, color: colors.gray[500], textAlign: 'center', marginTop: 8, marginBottom: 28, lineHeight: 20 },
+  emptyIconSoft: {
+    width: 72, height: 72, borderRadius: 36,
+    backgroundColor: colors.redLight,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 16,
+  },
+  emptyTitle: { fontSize: 19, fontWeight: '800', color: '#1A1614', textAlign: 'center' },
+  emptyDesc:  { fontSize: 14, color: '#736C64', textAlign: 'center', marginTop: 8, marginBottom: 28, lineHeight: 20 },
   emptyBtn:   { width: 220 },
 
   petRow:    { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  petAvatar: { width: 60, height: 60, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
-  petEmoji:  { fontSize: 30 },
+  petAvatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#F4EFE7', alignItems: 'center', justifyContent: 'center' },
+  petInitial:{ fontSize: 20, fontWeight: '700', color: '#1A1614' },
   petInfo:   { flex: 1 },
   petName:   { fontSize: 17, fontWeight: '700', color: colors.dark },
   petBreed:  { fontSize: 13, color: colors.gray[500], marginTop: 2 },
@@ -253,8 +259,8 @@ const styles = StyleSheet.create({
   weightText: { fontSize: 11, fontWeight: '600', color: colors.gray[700] },
 
   fab: {
-    position: 'absolute', right: 20, bottom: 24,
-    width: 58, height: 58, borderRadius: 29,
+    position: 'absolute', right: 20, bottom: 98,
+    width: 56, height: 56, borderRadius: 28,
     backgroundColor: colors.green,
     alignItems: 'center', justifyContent: 'center',
   },
