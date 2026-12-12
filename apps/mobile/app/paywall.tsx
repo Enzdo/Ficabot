@@ -34,7 +34,7 @@ const FALLBACK_PLANS: PlanDisplay[] = [
 ]
 
 const FEATURES: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; desc: string }[] = [
-  { icon: 'chatbubble-ellipses-outline', title: 'Assistant santé illimité', desc: 'Réponses adaptées à la race, l’âge et au poids' },
+  { icon: 'chatbubble-ellipses-outline', title: 'Assistant santé 24h/24', desc: 'Réponses adaptées à la race, l’âge et au poids' },
   { icon: 'medkit-outline', title: 'Pré-diagnostic guidé', desc: 'Analyse structurée des symptômes et niveau d’urgence' },
   { icon: 'scan-outline', title: 'Scan du carnet de santé', desc: 'Numérisation automatique de vos pages et ordonnances' },
   { icon: 'camera-outline', title: 'Analyse photo', desc: 'Partagez une photo pour obtenir un premier repère' },
@@ -186,7 +186,7 @@ export default function PaywallScreen() {
             <Ionicons name="lock-closed-outline" size={15} color={colors.greenDark} />
             <Text style={s.contextNoteText}>
               {params.feature === 'chat'
-                ? 'L’assistant santé illimité est inclus dans Ficana Premium.'
+                ? 'L’assistant santé 24h/24 est inclus dans Ficana Premium.'
                 : params.feature === 'prediag'
                   ? 'Le pré-diagnostic guidé est inclus dans Ficana Premium.'
                   : params.feature === 'scan'

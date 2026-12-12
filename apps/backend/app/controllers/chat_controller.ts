@@ -3,6 +3,7 @@ import ChatMessage from '#models/chat_message'
 import Pet from '#models/pet'
 import HealthBook from '#models/health_book'
 import OpenAIService from '#services/openai_service'
+import AiQuotaService from '#services/ai_quota_service'
 import { chatValidator } from '#validators/chat'
 import { randomUUID } from 'crypto'
 
@@ -103,6 +104,14 @@ export default class ChatController {
       return response.badRequest({
         success: false,
         message: 'conversationId est requis',
+      })
+    }
+
+    const quota = await AiQuotaService.checkChatQuota(user.id)
+    if (!quota.allowed) {
+      return response.tooManyRequests({
+        success: false,
+        message: quota.message,
       })
     }
 

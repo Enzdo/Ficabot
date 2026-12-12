@@ -6,4 +6,4 @@
  * À garder à false pendant la phase de test, puis repasser à true en même temps
  * que `PREMIUM_ENFORCED=true` côté backend.
  */
-export const PAYWALL_VISIBLE = false
+export const PAYWALL_VISIBLE = true

@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import Pet from '#models/pet'
 import HealthBook from '#models/health_book'
 import OpenAIService from '#services/openai_service'
+import AiQuotaService from '#services/ai_quota_service'
 import {
   createHealthBookValidator,
   addVaccineValidator,
@@ -584,6 +585,14 @@ export default class HealthBooksController {
       return response.badRequest({
         success: false,
         message: 'Image requise',
+      })
+    }
+
+    const quota = AiQuotaService.consumeHealthBookScanQuota(user.id)
+    if (!quota.allowed) {
+      return response.tooManyRequests({
+        success: false,
+        message: quota.message,
       })
     }
 

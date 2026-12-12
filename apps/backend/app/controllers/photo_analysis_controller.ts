@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import OpenAI from 'openai'
 import Pet from '#models/pet'
 import { chatClient, chatModel } from '#services/ai_gateway'
+import AiQuotaService from '#services/ai_quota_service'
 
 export default class PhotoAnalysisController {
   private openai: OpenAI
@@ -20,6 +21,14 @@ export default class PhotoAnalysisController {
 
     if (!imageUrl && !imageBase64) {
       return response.badRequest({ success: false, message: 'Image requise (URL ou base64)' })
+    }
+
+    const quota = AiQuotaService.consumePhotoAnalysisQuota(auth.user!.id)
+    if (!quota.allowed) {
+      return response.tooManyRequests({
+        success: false,
+        message: quota.message,
+      })
     }
 
     // Build the image content

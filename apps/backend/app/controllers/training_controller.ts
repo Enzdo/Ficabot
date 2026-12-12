@@ -3,6 +3,7 @@ import { DateTime } from 'luxon'
 import Pet from '#models/pet'
 import TrainingAssessment from '#models/training_assessment'
 import TrainingService from '#services/training_service'
+import AiQuotaService from '#services/ai_quota_service'
 import TrainingProgramService from '#services/training_program_service'
 import { createTrainingAssessmentValidator } from '#validators/training'
 import BlogPost from '#models/blog_post'
@@ -239,6 +240,14 @@ export default class TrainingController {
       return response.ok({
         success: true,
         data: this.serialize(assessment, assessment.pet, program?.id ?? null),
+      })
+    }
+
+    const quota = await AiQuotaService.checkTrainingPlanQuota(user.id)
+    if (!quota.allowed) {
+      return response.tooManyRequests({
+        success: false,
+        message: quota.message,
       })
     }
 

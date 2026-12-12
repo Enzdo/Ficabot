@@ -40,7 +40,7 @@ export default class OpenAIService {
       })
     }
 
-    messages.push({ role: 'user', content: userMessage })
+    messages.push({ role: 'user', content: userMessage.slice(0, 2000) })
 
     try {
       // Import AI Actions Service for function definitions
@@ -61,7 +61,7 @@ export default class OpenAIService {
       const response = await this.client.chat.completions.create({
         model: chatModel('gpt-4o-mini'),
         messages,
-        max_tokens: 1000,
+        max_tokens: 800,
         temperature: 0.7,
         tools,
         tool_choice: tools ? 'auto' : undefined
