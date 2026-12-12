@@ -70,15 +70,21 @@ Ficana est un outil de suivi et d'information. Il ne pose aucun diagnostic et ne
 ```
 
 ## Notes pour la vérification Apple (App Review)
-- **Connexion requise** : Oui — fournir un compte de démonstration pré-rempli avec au moins 1 animal, 1 vaccin et 1 rappel (ex. créé via `demo@ficana.fr`).
+- **Connexion requise** : Oui, fournir un compte de démonstration pré-rempli avec au moins 1 animal, 1 vaccin et 1 rappel (`demo@ficana.fr`).
 - **Chiffrement** : `ITSAppUsesNonExemptEncryption` est déclaré à `false` dans `app.json` (HTTPS standard uniquement).
-- **Achats intégrés** : Aucun achat intégré actif dans cette version (`PAYWALL_VISIBLE = false`).
+- **Achats intégrés (RevenueCat / StoreKit)** :
+  - Groupe d'abonnements : `Ficana Premium`
+  - Produit mensuel : `ficana_pro_monthly` (4,99 €/mois)
+  - Produit trimestriel : `ficana_pro_quarterly` (9,99 €/trimestre)
+  - Entitlement RevenueCat : `premium`
+  - Webhook backend : `https://ficabotbackend-production.up.railway.app/webhooks/revenuecat`
 - **Suppression de compte** : Disponible dans *Profil → Supprimer mon compte*.
 
-## Captures d'écran requises (iPhone uniquement — `supportsTablet: false`)
-- **iPhone 6.9" (1320 × 2868 px)** ou **6.7" (1290 × 2796 px)** : 3 à 6 captures recommandées :
-  1. Accueil (animal + météo + rappels)
-  2. Carnet de santé & vaccins
-  3. Assistant IA
-  4. Courbe de poids
-  5. Agenda / Rendez-vous
+## Captures d'écran prêtes (iPhone 6.7"/6.9" — `1290 × 2796 px`)
+Dans `store-assets/screenshots/ios/` :
+1. `01-accueil.png` : Tout son suivi santé. Dans votre poche.
+2. `02-animaux.png` : Tous vos animaux. Un seul espace.
+3. `03-veterinaire.png` : Votre vétérinaire relié en direct.
+4. `04-assistant.png` : Une question à 23h ? Réponse en 5 secondes.
+5. `05-profil.png` : Santé, budget, rappels. Tout est carré.
+6. `06-onboarding.png` : Gratuit. Privé. Sans publicité.

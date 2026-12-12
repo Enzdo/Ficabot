@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { secureStorage } from '@/services/api'
+import { configurePurchases, logoutPurchases } from '@/services/purchases'
 import type { User, LoginResponse } from '@/types'
 
 interface AuthState {
@@ -47,6 +48,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (tokenValue && userValue) {
         const user = JSON.parse(userValue) as User
         set({ token: tokenValue, user, isAuthenticated: true })
+        configurePurchases(user.id).catch(() => {})
+      } else {
+        configurePurchases().catch(() => {})
       }
       if (onboardingValue === 'true') {
         set({ onboardingDone: true })
@@ -69,6 +73,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         secureStorage.setUser(JSON.stringify(user)),
       ])
       set({ user, token: token.token, isAuthenticated: true })
+      configurePurchases(user.id).catch(() => {})
       return { success: true }
     }
 
@@ -83,6 +88,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (res.success && res.data) {
         await secureStorage.setUser(JSON.stringify(res.data))
         set({ user: res.data, token: tokenValue, isAuthenticated: true })
+        configurePurchases(res.data.id).catch(() => {})
         return { success: true }
       }
       await secureStorage.clear()
@@ -104,6 +110,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         secureStorage.setUser(JSON.stringify(user)),
       ])
       set({ user, token: token.token, isAuthenticated: true })
+      configurePurchases(user.id).catch(() => {})
       return { success: true }
     }
 
@@ -121,6 +128,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         secureStorage.setUser(JSON.stringify(user)),
       ])
       set({ user, token: token.token, isAuthenticated: true })
+      configurePurchases(user.id).catch(() => {})
       return { success: true }
     }
 
@@ -139,6 +147,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     await secureStorage.clear()
+    logoutPurchases().catch(() => {})
     set({ user: null, token: null, isAuthenticated: false, _loggingOut: false })
   },
 
@@ -173,7 +182,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         id: 9999,
         email: 'dev@ficana.fr',
         firstName: 'Enzo',
-        lastName: 'Dev',
+        lastName: '',
         city: 'Paris',
         latitude: 48.8566,
         longitude: 2.3522,

@@ -302,16 +302,7 @@ export default function VetDetailScreen() {
               <View style={s.actionCircle}>
                 <Ionicons name="navigate-outline" size={19} color="#1A1614" />
               </View>
-              <Text style={s.actionLabel}>Itinéraire</Text>
-            </Pressable>
-          ) : null}
-
-          {vet.website ? (
-            <Pressable onPress={openWebsite} style={({ pressed }) => [s.actionTile, pressed && s.pressed]}>
-              <View style={s.actionCircle}>
-                <Ionicons name="globe-outline" size={19} color="#1A1614" />
-              </View>
-              <Text style={s.actionLabel}>Site web</Text>
+              <Text style={s.actionLabel}>Trajet</Text>
             </Pressable>
           ) : vet.email ? (
             <Pressable onPress={openEmail} style={({ pressed }) => [s.actionTile, pressed && s.pressed]}>

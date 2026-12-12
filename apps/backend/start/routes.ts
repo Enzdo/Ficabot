@@ -137,12 +137,14 @@ router.group(() => {
 // Subscription / Premium
 const SubscriptionsController = () => import('#controllers/subscriptions_controller')
 const StripeWebhooksController = () => import('#controllers/stripe_webhooks_controller')
+const RevenueCatWebhooksController = () => import('#controllers/revenuecat_webhooks_controller')
 
 /*
- * Webhook Stripe : sans middleware d'authentification, c'est Stripe qui appelle.
- * La sécurité tient à la signature du corps, vérifiée dans le contrôleur.
+ * Webhooks paiement : sans middleware d'authentification.
+ * Stripe vérifie la signature du corps ; RevenueCat vérifie le header Authorization.
  */
 router.post('/webhooks/stripe', [StripeWebhooksController, 'handle'])
+router.post('/webhooks/revenuecat', [RevenueCatWebhooksController, 'handle'])
 router.group(() => {
   router.get('/subscription', [SubscriptionsController, 'show'])
   router.post('/subscription/checkout', [SubscriptionsController, 'checkout'])

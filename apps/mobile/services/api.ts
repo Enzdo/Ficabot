@@ -29,36 +29,58 @@ function getApiBase(): string {
 
 export const API_BASE = getApiBase()
 
+// Fallback mémoire si Keychain iOS refuse l'accès (ex: build simulateur non signé)
+const memoryFallback = new Map<string, string>()
+
+async function safeGet(key: string): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(key)
+  } catch {
+    return memoryFallback.get(key) ?? null
+  }
+}
+
+async function safeSet(key: string, val: string): Promise<void> {
+  memoryFallback.set(key, val)
+  try {
+    await SecureStore.setItemAsync(key, val)
+  } catch {
+    // ignore on unsigned simulator
+  }
+}
+
+async function safeDelete(key: string): Promise<void> {
+  memoryFallback.delete(key)
+  try {
+    await SecureStore.deleteItemAsync(key)
+  } catch {
+    // ignore on unsigned simulator
+  }
+}
+
 export const secureStorage = {
-  getToken: () => SecureStore.getItemAsync('auth_token'),
-  setToken: (token: string) => SecureStore.setItemAsync('auth_token', token),
-  getUser: () => SecureStore.getItemAsync('auth_user'),
-  setUser: (user: string) => SecureStore.setItemAsync('auth_user', user),
-  getOnboarding: () => SecureStore.getItemAsync('onboarding_done'),
-  setOnboarding: (val: string) => SecureStore.setItemAsync('onboarding_done', val),
-  // Onboarding conversationnel « premier animal » : passé ou terminé.
-  // Clé par utilisateur, sinon un compte créé après coup sur le même téléphone
-  // hériterait du choix du précédent et sauterait le parcours.
-  getPetSetup: (userId: string | number) => SecureStore.getItemAsync(`pet_setup_done_${userId}`),
+  getToken: () => safeGet('auth_token'),
+  setToken: (token: string) => safeSet('auth_token', token),
+  getUser: () => safeGet('auth_user'),
+  setUser: (user: string) => safeSet('auth_user', user),
+  getOnboarding: () => safeGet('onboarding_done'),
+  setOnboarding: (val: string) => safeSet('onboarding_done', val),
+  getPetSetup: (userId: string | number) => safeGet(`pet_setup_done_${userId}`),
   setPetSetup: (userId: string | number, val: string) =>
-    SecureStore.setItemAsync(`pet_setup_done_${userId}`, val),
-  // Animal mis en avant sur l'accueil, conservé d'une session à l'autre.
-  getHomePet: (userId: string | number) => SecureStore.getItemAsync(`home_pet_${userId}`),
+    safeSet(`pet_setup_done_${userId}`, val),
+  getHomePet: (userId: string | number) => safeGet(`home_pet_${userId}`),
   setHomePet: (userId: string | number, petId: string) =>
-    SecureStore.setItemAsync(`home_pet_${userId}`, petId),
-  // Bilan d'éducation en cours : 36 questions, ça ne se refait pas parce qu'un
-  // appel est arrivé au milieu. Conservé par animal, effacé à l'envoi.
+    safeSet(`home_pet_${userId}`, petId),
   getTrainingDraft: (petId: string | number) =>
-    SecureStore.getItemAsync(`training_draft_${petId}`),
+    safeGet(`training_draft_${petId}`),
   setTrainingDraft: (petId: string | number, json: string) =>
-    SecureStore.setItemAsync(`training_draft_${petId}`, json),
+    safeSet(`training_draft_${petId}`, json),
   clearTrainingDraft: (petId: string | number) =>
-    SecureStore.deleteItemAsync(`training_draft_${petId}`),
+    safeDelete(`training_draft_${petId}`),
   clear: () => Promise.all([
-    SecureStore.deleteItemAsync('auth_token'),
-    SecureStore.deleteItemAsync('auth_user'),
-    // Ancienne clé globale, supprimée au passage sur les appareils déjà installés.
-    SecureStore.deleteItemAsync('pet_setup_done'),
+    safeDelete('auth_token'),
+    safeDelete('auth_user'),
+    safeDelete('pet_setup_done'),
   ]),
 }
 

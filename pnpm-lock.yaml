@@ -320,6 +320,9 @@ importers:
       react-native:
         specifier: 0.81.5
         version: 0.81.5(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0)
+      react-native-purchases:
+        specifier: ^12.2.0
+        version: 12.2.0(react-native@0.81.5)(react@19.1.0)
       react-native-safe-area-context:
         specifier: ~5.6.0
         version: 5.6.2(react-native@0.81.5)(react@19.1.0)
@@ -6055,6 +6058,20 @@ packages:
     resolution: {integrity: sha512-1tJHg4KKRJuQ1/EvJxatrMef3NZXEPzwUIUZ3n1yJ2t7Q97siwRtbynRpQG9/69ebbtiZ8W3ScOZF/OmhvM4Rg==}
     dependencies:
       nanoid: 3.3.11
+
+  /@revenuecat/purchases-js-hybrid-mappings@21.8.0:
+    resolution: {integrity: sha512-i8TVAHhyV0jjdZ3OxIcm13i8qGCLaeAb5pdbLE1vvBiPnxcbi0s0qKMRKnXTg5LQwTXJnv9bH3U/6H+Tn1o1Og==}
+    dependencies:
+      '@revenuecat/purchases-js': 1.81.0
+    dev: false
+
+  /@revenuecat/purchases-js@1.81.0:
+    resolution: {integrity: sha512-4TAtzMIfmSvNHbimAd9xMd8NCBJ/AhyxgkLbPNQL5VRECmN9umtVu0cjcwLp1x9fMTc423+QsFe+F9E5uvQEFg==}
+    dev: false
+
+  /@revenuecat/purchases-typescript-internal@21.8.0:
+    resolution: {integrity: sha512-8xAx5WzfmS4PGcMOKVONtFlhR+1aURraLgkfZELes0V8i7D2Jboe0GRiwuwX9ET+rbaC7UIpkIdSNe0Z/mOqgQ==}
+    dev: false
 
   /@rolldown/pluginutils@1.0.0-beta.50:
     resolution: {integrity: sha512-5e76wQiQVeL1ICOZVUg4LSOVYg9jyhGCin+icYozhsUzM+fHE7kddi1bdiE0jwVqTfkjba3jUFbEkoC9WkdvyA==}
@@ -14779,6 +14796,22 @@ packages:
     dependencies:
       react: 19.1.0
       react-native: 0.81.5(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0)
+
+  /react-native-purchases@12.2.0(react-native@0.81.5)(react@19.1.0):
+    resolution: {integrity: sha512-js/s3fRQ322JgfWOEZ+OiloXi3rUsev2rJtQjdtrruQi8olOHGaz0tcRLYmw66053snERdKI7lQvknOdMda7Lw==}
+    peerDependencies:
+      react: '>= 16.6.3'
+      react-native: '>= 0.88.0'
+      react-native-web: '*'
+    peerDependenciesMeta:
+      react-native-web:
+        optional: true
+    dependencies:
+      '@revenuecat/purchases-js-hybrid-mappings': 21.8.0
+      '@revenuecat/purchases-typescript-internal': 21.8.0
+      react: 19.1.0
+      react-native: 0.81.5(@babel/core@7.28.5)(@types/react@19.1.17)(react@19.1.0)
+    dev: false
 
   /react-native-safe-area-context@5.6.2(react-native@0.81.5)(react@19.1.0):
     resolution: {integrity: sha512-4XGqMNj5qjUTYywJqpdWZ9IG8jgkS3h06sfVjfw5yZQZfWnRFXczi0GnYyFyCc2EBps/qFmoCH8fez//WumdVg==}

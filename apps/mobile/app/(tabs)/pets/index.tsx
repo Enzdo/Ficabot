@@ -89,7 +89,7 @@ export default function PetsScreen() {
         <View>
           <Text style={styles.title}>Mes animaux</Text>
           <Text style={styles.subtitle}>
-            {pets.length === 0 ? 'Aucun animal' : `${pets.length} animal${pets.length !== 1 ? 'x' : ''}`}
+            {pets.length === 0 ? 'Aucun animal' : `${pets.length} ${pets.length > 1 ? 'animaux' : 'animal'}`}
           </Text>
         </View>
       </View>

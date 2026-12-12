@@ -26,8 +26,8 @@ export interface ReminderSettings {
 
 export async function getReminderSettings(): Promise<ReminderSettings> {
   const [enabled, time] = await Promise.all([
-    SecureStore.getItemAsync(ENABLED_KEY),
-    SecureStore.getItemAsync(TIME_KEY),
+    SecureStore.getItemAsync(ENABLED_KEY).catch(() => null),
+    SecureStore.getItemAsync(TIME_KEY).catch(() => null),
   ])
   return {
     // Activé par défaut : quelqu'un qui lance un programme de quatre semaines
@@ -39,8 +39,8 @@ export async function getReminderSettings(): Promise<ReminderSettings> {
 
 export async function saveReminderSettings(settings: ReminderSettings): Promise<void> {
   await Promise.all([
-    SecureStore.setItemAsync(ENABLED_KEY, String(settings.enabled)),
-    SecureStore.setItemAsync(TIME_KEY, settings.time),
+    SecureStore.setItemAsync(ENABLED_KEY, String(settings.enabled)).catch(() => {}),
+    SecureStore.setItemAsync(TIME_KEY, settings.time).catch(() => {}),
   ])
 }
 

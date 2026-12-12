@@ -93,16 +93,18 @@ export default function ProfileScreen() {
   const [testingNotif, setTestingNotif] = useState(false)
 
   useEffect(() => {
-    SecureStore.getItemAsync(NOTIF_KEY).then((val) => {
-      if (val) setNotifPrefs(JSON.parse(val))
-    })
+    SecureStore.getItemAsync(NOTIF_KEY)
+      .then((val) => {
+        if (val) setNotifPrefs(JSON.parse(val))
+      })
+      .catch(() => {})
   }, [])
 
   const toggleNotif = async (key: keyof NotifPrefs) => {
     Haptics.selectionAsync()
     const next = { ...notifPrefs, [key]: !notifPrefs[key] }
     setNotifPrefs(next)
-    await SecureStore.setItemAsync(NOTIF_KEY, JSON.stringify(next))
+    await SecureStore.setItemAsync(NOTIF_KEY, JSON.stringify(next)).catch(() => {})
   }
 
   const handleTestNotification = async () => {
