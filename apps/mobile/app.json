@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Ficana",
+    "name": "NeoVet",
     "slug": "ficabot-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ficana",
@@ -69,14 +69,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Ficana accède à vos photos pour définir la photo de votre animal."
+          "photosPermission": "NeoVet accède à vos photos pour définir la photo de votre animal."
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Ficana utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
-          "locationWhenInUsePermission": "Ficana utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
+          "locationAlwaysAndWhenInUsePermission": "NeoVet utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
+          "locationWhenInUsePermission": "NeoVet utilise votre position pour adapter les conseils à la météo de l'endroit où vous êtes.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false
         }

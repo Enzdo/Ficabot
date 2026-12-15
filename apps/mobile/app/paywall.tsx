@@ -130,7 +130,7 @@ export default function PaywallScreen() {
       }
       fetchMe().catch(() => {})
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      Alert.alert('Ficana Premium activé', 'Toutes les fonctionnalités sont désormais débloquées.', [
+      Alert.alert('NeoVet Premium activé', 'Toutes les fonctionnalités sont désormais débloquées.', [
         { text: 'Continuer', onPress: () => router.back() },
       ])
     } else {
@@ -173,7 +173,7 @@ export default function PaywallScreen() {
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.hero}>
           <View style={s.badgePill}>
-            <Text style={s.badgePillText}>FICANA PREMIUM</Text>
+            <Text style={s.badgePillText}>NEOVET PREMIUM</Text>
           </View>
           <Text style={s.heroTitle}>Tout son suivi santé,{'\n'}sans limite.</Text>
           <Text style={s.heroSub}>
@@ -186,14 +186,14 @@ export default function PaywallScreen() {
             <Ionicons name="lock-closed-outline" size={15} color={colors.greenDark} />
             <Text style={s.contextNoteText}>
               {params.feature === 'chat'
-                ? 'L’assistant santé 24h/24 est inclus dans Ficana Premium.'
+                ? 'L’assistant santé 24h/24 est inclus dans NeoVet Premium.'
                 : params.feature === 'prediag'
-                  ? 'Le pré-diagnostic guidé est inclus dans Ficana Premium.'
+                  ? 'Le pré-diagnostic guidé est inclus dans NeoVet Premium.'
                   : params.feature === 'scan'
-                    ? 'Le scan du carnet de santé est inclus dans Ficana Premium.'
+                    ? 'Le scan du carnet de santé est inclus dans NeoVet Premium.'
                     : params.feature === 'training'
-                      ? 'Le plan d’éducation sur 4 semaines est inclus dans Ficana Premium.'
-                      : 'Cette fonctionnalité est incluse dans Ficana Premium.'}
+                      ? 'Le plan d’éducation sur 4 semaines est inclus dans NeoVet Premium.'
+                      : 'Cette fonctionnalité est incluse dans NeoVet Premium.'}
             </Text>
           </View>
         ) : null}

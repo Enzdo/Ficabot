@@ -15,7 +15,7 @@ Notifications.setNotificationHandler({
 export async function requestNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'Ficana',
+      name: 'NeoVet',
       importance: Notifications.AndroidImportance.MAX,
       sound: 'default',
     })
@@ -34,7 +34,7 @@ export async function scheduleTestNotification(): Promise<boolean> {
 
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: '🐾 Ficana — Test de notification',
+      title: '🐾 NeoVet — Test de notification',
       body: 'Les notifications fonctionnent correctement sur votre appareil !',
       sound: true,
     },

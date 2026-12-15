@@ -331,7 +331,7 @@ export default function VetScreen() {
 
           {query.trim().length >= 2 && !searching && searchResults.length === 0 && (
             <Text style={s.noResults}>
-              Aucun cabinet Ficana trouvé pour « {query.trim()} ». Demandez à votre vétérinaire de vous envoyer une invitation depuis son espace Ficana Pro.
+              Aucun cabinet NeoVet trouvé pour « {query.trim()} ». Demandez à votre vétérinaire de vous envoyer une invitation depuis son espace NeoVet Pro.
             </Text>
           )}
 

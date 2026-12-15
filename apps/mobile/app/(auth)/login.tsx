@@ -101,12 +101,9 @@ export default function LoginScreen() {
           >
             <Ionicons name="chevron-back" size={22} color="#1A1614" />
           </Pressable>
-          <Image
-            source={require('@/assets/images/brand/ficana-wordmark.png')}
-            style={s.wordmark}
-            resizeMode="contain"
-            accessibilityLabel="Ficana"
-          />
+          <Text style={s.wordmarkText} accessibilityLabel="NeoVet">
+            Neo<Text style={s.wordmarkAccent}>Vet</Text>
+          </Text>
           <View style={s.backSpacer} />
         </View>
 
@@ -293,6 +290,15 @@ const s = StyleSheet.create({
   wordmark: {
     width: 96,
     height: 24,
+  },
+  wordmarkText: {
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+    color: '#1A1614',
+  },
+  wordmarkAccent: {
+    color: '#7EB13F',
   },
 
   scroll: {

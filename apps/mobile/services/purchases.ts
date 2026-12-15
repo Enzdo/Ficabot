@@ -136,7 +136,7 @@ export async function restorePurchases(): Promise<PurchaseResult> {
       success: active,
       isPremium: active,
       message: active
-        ? 'Votre abonnement Ficana Premium a bien été restauré.'
+        ? 'Votre abonnement NeoVet Premium a bien été restauré.'
         : 'Aucun abonnement actif trouvé sur ce compte Apple / Google.',
     }
   } catch (err: any) {

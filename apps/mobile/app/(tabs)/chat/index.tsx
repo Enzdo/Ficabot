@@ -52,7 +52,7 @@ export default function ChatScreen() {
     return (
       <PremiumLockedScreen
         feature="chat"
-        title="Assistant Ficana"
+        title="Assistant NeoVet"
         description="Posez vos questions sur la santé, l'alimentation et le suivi de vos animaux, à tout moment."
       />
     )

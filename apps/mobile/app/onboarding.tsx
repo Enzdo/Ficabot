@@ -73,13 +73,11 @@ export default function OnboardingScreen() {
         />
       </View>
 
-      {/* Logo Ficana centré en haut */}
+      {/* Logo NeoVet centré en haut */}
       <View style={[styles.brandBar, { top: insets.top + 16 }]}>
-        <Image
-          source={require('@/assets/images/brand/ficana-wordmark.png')}
-          style={styles.wordmark}
-          resizeMode="contain"
-        />
+        <Text style={styles.wordmarkText} accessibilityLabel="NeoVet">
+          Neo<Text style={styles.wordmarkAccent}>Vet</Text>
+        </Text>
       </View>
 
       {/* Contenu bas : centré, épuré, zéro friction */}
@@ -160,6 +158,15 @@ const styles = StyleSheet.create({
   wordmark: {
     width: 112,
     height: 26,
+  },
+  wordmarkText: {
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: -0.8,
+    color: colors.dark,
+  },
+  wordmarkAccent: {
+    color: colors.green,
   },
   content: {
     flex: 1,

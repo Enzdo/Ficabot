@@ -331,8 +331,8 @@ export default function ProfileScreen() {
       label: 'Contacter le support',
       value: 'contact@ficana.fr',
       onPress: () => {
-        Linking.openURL('mailto:contact@ficana.fr?subject=Support%20Ficana').catch(() => {
-          Alert.alert('Support Ficana', 'Écrivez-nous à contact@ficana.fr')
+        Linking.openURL('mailto:contact@ficana.fr?subject=Support%20NeoVet').catch(() => {
+          Alert.alert('Support NeoVet', 'Écrivez-nous à contact@ficana.fr')
         })
       },
     },
@@ -442,7 +442,7 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        <Text style={s.version}>Ficana · v1.0.0</Text>
+        <Text style={s.version}>NeoVet · v1.0.1</Text>
       </ScrollView>
 
       {/* Modal modifier profil */}
